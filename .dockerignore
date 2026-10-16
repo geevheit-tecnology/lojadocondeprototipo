@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/build
+**/.dart_tool
+.cache
+**/.env
+**/.env.local
+web/.next
+frontend
+web
+imagem
+.codegraph
+.vercel

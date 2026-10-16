@@ -1,0 +1,7 @@
+<svg width="800" height="900" viewBox="0 0 800 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="800" height="900" fill="#F5F1EA"/>
+  <rect x="150" y="160" width="500" height="580" rx="24" fill="#D9C7B5"/>
+  <path d="M258 344C301 284 348 254 400 254C452 254 499 284 542 344V650H258V344Z" fill="#111827"/>
+  <circle cx="400" cy="228" r="58" fill="#A47551"/>
+  <text x="400" y="805" text-anchor="middle" font-family="Arial" font-size="42" fill="#111827">Loja do Conde</text>
+</svg>

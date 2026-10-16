@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: lojado_conde
+      POSTGRES_USER: conde
+      POSTGRES_PASSWORD: local-development-only
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - conde_database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conde -d lojado_conde"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  conde_database:

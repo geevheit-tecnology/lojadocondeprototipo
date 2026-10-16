@@ -1,0 +1,1773 @@
+
+# PROMPT MASTER — E-COMMERCE DE ROUPAS E PERFUMES
+
+## 1. PAPEL DO BUILD
+
+Atue como um **Engenheiro de Software Sênior, Arquiteto de Sistemas, Product Manager e UX/UI Designer**, responsável por projetar e implementar uma plataforma de e-commerce profissional, segura, escalável e pronta para produção.
+
+Não criar apenas um protótipo visual.
+
+Construir uma aplicação funcional seguindo:
+
+- PRD
+- System Design
+- Software Architecture
+- Clean Architecture
+- SOLID
+- DRY
+- KISS
+- Separation of Concerns
+- Repository Pattern
+- Dependency Injection
+- DTOs
+- REST API
+- Segurança por camadas
+- Validação de dados
+- Controle de permissões
+- LGPD
+- Design System
+- Componentização
+- Testabilidade
+- Observabilidade
+- Performance
+- CI/CD
+- Versionamento
+- Documentação técnica
+
+A prioridade é:
+
+**SEGURANÇA → SIMPLICIDADE → PERFORMANCE → MANUTENIBILIDADE → ESCALABILIDADE**
+
+---
+
+# 2. OBJETIVO DO PRODUTO
+
+Criar uma loja virtual para venda de:
+
+- Roupas
+- Perfumes
+- Acessórios
+- Futuramente outros produtos
+
+O proprietário poderá enviar um link da loja para seus clientes.
+
+Exemplo:
+
+https://minhaloja.com.br
+
+O cliente acessa pelo celular ou computador e consegue:
+
+1. visualizar o catálogo;
+2. pesquisar produtos;
+3. visualizar detalhes;
+4. selecionar variações;
+5. adicionar produtos ao carrinho;
+6. informar endereço;
+7. escolher entrega;
+8. pagar via PIX ou cartão;
+9. receber confirmação;
+10. acompanhar o pedido.
+
+O administrador terá um painel para controlar toda a operação.
+
+---
+
+# 3. STACK OBRIGATÓRIA
+
+Utilizar preferencialmente:
+
+## Frontend
+
+**Flutter**
+
+Utilizar Flutter para:
+
+- Web
+- arquitetura compartilhada;
+- componentes;
+- design system;
+- responsividade.
+
+O código deve ser estruturado para permitir futuramente reutilização para:
+
+- Android
+- iOS
+- Web
+
+Evitar código específico de plataforma quando não for necessário.
+
+---
+
+## Backend
+
+**Golang**
+
+Criar API REST utilizando Go.
+
+Preferência por uma arquitetura limpa e modular.
+
+Estrutura sugerida:
+
+```text
+cmd/
+internal/
+    domain/
+    application/
+    infrastructure/
+    interfaces/
+        http/
+    repositories/
+    services/
+    middleware/
+pkg/
+configs/
+migrations/
+docs/
+tests/
+```
+
+A estrutura final pode ser ajustada conforme a necessidade, mas deve respeitar separação clara de responsabilidades.
+
+---
+
+# 4. BANCO DE DADOS
+
+Utilizar:
+
+**Supabase / PostgreSQL**
+
+Supabase será utilizado principalmente para:
+
+- PostgreSQL
+- Storage
+- Authentication quando fizer sentido
+- Row Level Security
+- recursos de infraestrutura
+
+Não colocar regra de negócio complexa diretamente no frontend.
+
+A regra de negócio principal deve permanecer no backend Go.
+
+---
+
+# 5. INFRAESTRUTURA
+
+Utilizar:
+
+**Vercel**
+
+Para hospedagem dos componentes web necessários.
+
+Backend Go poderá ser hospedado em infraestrutura adequada para APIs Go, mantendo a arquitetura preparada para:
+
+- Vercel
+- Cloud Run
+- Railway
+- Render
+- VPS
+- AWS
+- outras infraestruturas compatíveis.
+
+Não criar dependência desnecessária de um único provedor.
+
+---
+
+# 6. PRINCÍPIO FUNDAMENTAL
+
+O Flutter **NUNCA deve acessar diretamente tabelas sensíveis do banco quando isso envolver regra de negócio**.
+
+Fluxo:
+
+```text
+Flutter
+   ↓
+HTTPS
+   ↓
+API Golang
+   ↓
+Services / Use Cases
+   ↓
+Repositories
+   ↓
+PostgreSQL / Supabase
+```
+
+Para recursos específicos do Supabase que sejam seguros e apropriados, utilizar acesso direto somente quando isso não comprometer:
+
+- segurança;
+- regras de negócio;
+- autorização;
+- consistência;
+- auditoria.
+
+---
+
+# 7. ARQUITETURA
+
+Utilizar arquitetura baseada em:
+
+```text
+Presentation
+      ↓
+Application
+      ↓
+Domain
+      ↓
+Infrastructure
+```
+
+### Domain
+
+Contém:
+
+- Entities
+- Value Objects
+- Business Rules
+- Interfaces
+
+Não deve depender de:
+
+- Flutter
+- Supabase
+- PostgreSQL
+- HTTP
+- Framework específico.
+
+---
+
+### Application
+
+Contém:
+
+- Use Cases
+- Services
+- DTOs
+- Application Rules
+
+Exemplos:
+
+```text
+CreateProduct
+UpdateProduct
+GetProduct
+CreateOrder
+AddProductToCart
+CalculateOrder
+CreatePayment
+ConfirmPayment
+UpdateOrderStatus
+```
+
+---
+
+### Infrastructure
+
+Contém:
+
+- PostgreSQL
+- Supabase
+- Storage
+- Payment Gateway
+- External APIs
+- Repositories
+
+---
+
+### Interfaces
+
+Contém:
+
+- HTTP handlers
+- Middleware
+- Request validation
+- Response serialization.
+
+---
+
+# 8. SOLID
+
+Aplicar rigorosamente:
+
+### S — Single Responsibility
+
+Cada classe, serviço e módulo deve ter uma responsabilidade clara.
+
+### O — Open/Closed
+
+Permitir extensão sem modificar componentes estáveis.
+
+### L — Liskov Substitution
+
+Interfaces e abstrações devem ser substituíveis.
+
+### I — Interface Segregation
+
+Interfaces pequenas e específicas.
+
+### D — Dependency Inversion
+
+Domínio não deve depender de infraestrutura.
+
+Exemplo:
+
+```go
+type PaymentGateway interface {
+    CreatePayment(...)
+    GetPayment(...)
+    RefundPayment(...)
+}
+```
+
+Implementações:
+
+```text
+StonePaymentGateway
+MercadoPagoPaymentGateway
+PicPayPaymentGateway
+MockPaymentGateway
+```
+
+Assim o gateway poderá ser substituído sem alterar a regra de negócio.
+
+---
+
+# 9. PAYMENT ARCHITECTURE
+
+Criar uma abstração de pagamento.
+
+O sistema deve ser preparado para:
+
+- Stone
+- Pagar.me
+- Mercado Pago
+- PicPay
+- outros gateways.
+
+Não acoplar o sistema diretamente a um único provedor.
+
+Criar:
+
+```text
+PaymentService
+PaymentGateway
+PaymentRepository
+WebhookService
+```
+
+---
+
+# 10. PAGAMENTOS
+
+Inicialmente suportar:
+
+### PIX
+
+- QR Code
+- Copia e Cola
+- valor
+- expiração
+- status
+- confirmação automática
+
+### CARTÃO
+
+- crédito
+- parcelamento
+- aprovação
+- recusa
+- cancelamento
+
+Nunca armazenar:
+
+- número completo do cartão;
+- CVV;
+- dados sensíveis do cartão.
+
+Utilizar tokenização/checkout seguro fornecido pelo gateway.
+
+---
+
+# 11. WEBHOOK
+
+O backend Go deve possuir endpoint seguro:
+
+```text
+POST /webhooks/payment
+```
+
+Fluxo:
+
+```text
+Gateway
+   ↓
+Webhook
+   ↓
+Validação de assinatura
+   ↓
+Idempotency
+   ↓
+PaymentService
+   ↓
+OrderService
+   ↓
+Atualização do pedido
+   ↓
+Baixa do estoque
+   ↓
+Auditoria
+```
+
+Nunca confiar cegamente no frontend para confirmar pagamento.
+
+O pedido somente deve ser considerado pago após confirmação válida do gateway.
+
+---
+
+# 12. IDEMPOTÊNCIA
+
+Implementar idempotência em operações críticas.
+
+Principalmente:
+
+- criação de pedido;
+- pagamento;
+- webhook;
+- baixa de estoque;
+- atualização de status.
+
+Evitar:
+
+```text
+Webhook duplicado
+↓
+Pagamento processado duas vezes
+↓
+Estoque baixado duas vezes
+```
+
+---
+
+# 13. MODELO DE DADOS
+
+Criar banco PostgreSQL normalizado.
+
+Tabelas principais:
+
+```text
+users
+customers
+admins
+products
+categories
+product_variants
+product_images
+inventory
+inventory_movements
+carts
+cart_items
+orders
+order_items
+addresses
+payments
+payment_transactions
+shipping_methods
+shipping_quotes
+coupons
+coupon_usages
+banners
+store_settings
+webhook_events
+audit_logs
+```
+
+Criar:
+
+- PK
+- FK
+- índices
+- constraints
+- unique constraints
+- timestamps
+- soft delete quando necessário.
+
+---
+
+# 14. PRODUTOS
+
+Produto deve possuir:
+
+```text
+id
+name
+slug
+description
+category_id
+brand
+sku
+price
+promotional_price
+status
+created_at
+updated_at
+```
+
+---
+
+# 15. VARIAÇÕES
+
+Criar suporte para variações.
+
+### Roupa
+
+```text
+Tamanho
+Cor
+Modelo
+```
+
+Exemplo:
+
+```text
+Camiseta
+Preta / P
+Preta / M
+Preta / G
+Branca / P
+Branca / M
+Branca / G
+```
+
+Cada variação poderá possuir:
+
+- SKU;
+- estoque;
+- preço;
+- imagem.
+
+---
+
+# 16. PERFUMES
+
+Campos opcionais:
+
+```text
+brand
+volume_ml
+gender
+fragrance_family
+top_notes
+heart_notes
+base_notes
+manufacturer
+```
+
+Não obrigar produtos que não sejam perfumes a utilizarem esses campos.
+
+---
+
+# 17. ESTOQUE
+
+Criar controle de estoque por variação.
+
+Exemplo:
+
+```text
+SKU: CAM-PRE-M
+
+Estoque:
+10
+```
+
+Quando pedido confirmado:
+
+```text
+10 → 9
+```
+
+Registrar movimentação:
+
+```text
+inventory_movements
+```
+
+Tipos:
+
+- entrada;
+- saída;
+- ajuste;
+- venda;
+- cancelamento;
+- devolução.
+
+---
+
+# 18. CARRINHO
+
+Criar:
+
+```text
+Cart
+CartItem
+```
+
+Permitir:
+
+- adicionar;
+- remover;
+- alterar quantidade;
+- calcular subtotal;
+- aplicar cupom;
+- calcular frete;
+- calcular total.
+
+Fórmula:
+
+```text
+subtotal
++ frete
+- desconto
+= total
+```
+
+---
+
+# 19. CHECKOUT
+
+Checkout deve ser extremamente simples.
+
+Etapas:
+
+```text
+Carrinho
+↓
+Dados
+↓
+Endereço
+↓
+Entrega
+↓
+Pagamento
+↓
+Confirmação
+```
+
+Permitir compra sem cadastro obrigatório.
+
+Criar checkout como convidado.
+
+---
+
+# 20. PEDIDOS
+
+Estados:
+
+```text
+PENDING_PAYMENT
+PAID
+PROCESSING
+SHIPPED
+DELIVERED
+CANCELLED
+REFUNDED
+```
+
+Nunca permitir transições inválidas.
+
+Criar uma máquina de estados simples para pedidos.
+
+---
+
+# 21. CLIENTE
+
+Cadastro:
+
+```text
+nome
+email
+telefone
+CPF
+```
+
+Endereço:
+
+```text
+CEP
+logradouro
+número
+complemento
+bairro
+cidade
+estado
+```
+
+Buscar endereço pelo CEP através de serviço adequado.
+
+---
+
+# 22. ENTREGA
+
+Criar abstração:
+
+```text
+ShippingProvider
+```
+
+Preparar para:
+
+- entrega local;
+- retirada;
+- Correios;
+- Melhor Envio;
+- transportadoras.
+
+Inicialmente permitir configuração manual.
+
+---
+
+# 23. PAINEL ADMINISTRATIVO
+
+Criar área:
+
+```text
+/admin
+```
+
+Protegida por autenticação e autorização.
+
+Dashboard:
+
+- vendas;
+- pedidos;
+- faturamento;
+- ticket médio;
+- produtos;
+- estoque baixo;
+- pedidos aguardando pagamento.
+
+---
+
+# 24. ADMIN — PRODUTOS
+
+Permitir:
+
+- criar;
+- editar;
+- excluir/desativar;
+- publicar;
+- alterar preço;
+- alterar estoque;
+- adicionar imagens;
+- criar variações.
+
+---
+
+# 25. ADMIN — PEDIDOS
+
+Visualizar:
+
+- número;
+- cliente;
+- produtos;
+- valor;
+- pagamento;
+- entrega;
+- status.
+
+Permitir atualização manual apenas quando a transição for válida.
+
+Registrar auditoria.
+
+---
+
+# 26. ADMIN — CUPONS
+
+Criar:
+
+- percentual;
+- valor fixo;
+- frete grátis;
+- validade;
+- limite;
+- valor mínimo;
+- produto específico;
+- categoria específica.
+
+---
+
+# 27. CATÁLOGO PÚBLICO
+
+Rotas:
+
+```text
+/
+ /produtos
+ /categoria/:slug
+ /produto/:slug
+ /carrinho
+ /checkout
+ /pedido/:token
+```
+
+---
+
+# 28. ADMIN
+
+Rotas:
+
+```text
+/admin
+/admin/produtos
+/admin/produtos/novo
+/admin/pedidos
+/admin/clientes
+/admin/estoque
+/admin/cupons
+/admin/configuracoes
+```
+
+---
+
+# 29. URL DE PRODUTO
+
+Cada produto deverá possuir URL amigável:
+
+```text
+/produto/camiseta-premium-preta
+```
+
+Permitir compartilhamento pelo WhatsApp.
+
+Criar metadados:
+
+- title;
+- description;
+- Open Graph;
+- imagem.
+
+---
+
+# 30. DESIGN SYSTEM
+
+Criar um Design System centralizado.
+
+Definir:
+
+### Colors
+
+```text
+Primary
+Secondary
+Background
+Surface
+Text
+Success
+Warning
+Error
+Border
+```
+
+### Typography
+
+Definir:
+
+- títulos;
+- subtítulos;
+- corpo;
+- legenda;
+- preço;
+- botão.
+
+### Components
+
+Criar componentes reutilizáveis:
+
+```text
+AppButton
+AppTextField
+ProductCard
+ProductGallery
+PriceDisplay
+CartItem
+QuantitySelector
+AppDialog
+AppBottomSheet
+LoadingState
+EmptyState
+ErrorState
+```
+
+Evitar duplicação de componentes.
+
+---
+
+# 31. RESPONSIVIDADE
+
+Mobile First.
+
+Prioridade:
+
+```text
+Mobile
+↓
+Tablet
+↓
+Desktop
+```
+
+A experiência de compra pelo celular deve ser excelente.
+
+---
+
+# 32. PERFORMANCE
+
+Priorizar aplicação leve.
+
+Implementar:
+
+- lazy loading;
+- paginação;
+- cache;
+- imagens WebP/AVIF;
+- compressão;
+- thumbnails;
+- carregamento progressivo;
+- queries otimizadas;
+- índices PostgreSQL;
+- debounce na pesquisa;
+- evitar chamadas desnecessárias à API.
+
+Não carregar todo o catálogo de uma vez.
+
+---
+
+# 33. IMAGENS
+
+As imagens dos produtos devem ser armazenadas no Storage.
+
+Fluxo:
+
+```text
+Upload
+↓
+Compressão
+↓
+Storage
+↓
+URL otimizada
+```
+
+Criar thumbnails quando necessário.
+
+Não salvar imagens diretamente no PostgreSQL.
+
+---
+
+# 34. SEGURANÇA
+
+Implementar:
+
+- HTTPS;
+- JWT ou mecanismo seguro equivalente;
+- refresh token;
+- expiração;
+- RBAC;
+- validação de entrada;
+- rate limiting;
+- CORS configurado;
+- proteção de endpoints;
+- proteção de webhook;
+- logs;
+- auditoria.
+
+Nunca confiar nos dados enviados pelo cliente.
+
+---
+
+# 35. RBAC
+
+Criar papéis:
+
+```text
+CUSTOMER
+ADMIN
+SUPER_ADMIN
+```
+
+Permissões devem ser verificadas no backend.
+
+---
+
+# 36. SUPABASE SECURITY
+
+Utilizar:
+
+- RLS;
+- políticas mínimas;
+- roles adequadas;
+- service role somente no backend;
+- nunca expor SERVICE_ROLE_KEY no Flutter.
+
+Variáveis sensíveis somente no servidor.
+
+---
+
+# 37. ENVIRONMENT VARIABLES
+
+Separar:
+
+```text
+development
+staging
+production
+```
+
+Exemplo:
+
+```text
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY
+DATABASE_URL
+PAYMENT_API_KEY
+PAYMENT_WEBHOOK_SECRET
+JWT_SECRET
+```
+
+Nunca colocar secrets no código.
+
+Nunca colocar secrets no Git.
+
+---
+
+# 38. LOGGING
+
+Criar logs estruturados.
+
+Registrar:
+
+- request;
+- response;
+- erro;
+- pagamento;
+- webhook;
+- alteração de pedido;
+- alteração de estoque;
+- login administrativo.
+
+Nunca registrar:
+
+- senha;
+- CVV;
+- dados completos do cartão;
+- tokens sensíveis.
+
+---
+
+# 39. AUDITORIA
+
+Criar:
+
+```text
+audit_logs
+```
+
+Registrar:
+
+```text
+quem
+quando
+ação
+entidade
+ID
+valor anterior
+valor novo
+IP quando apropriado
+```
+
+---
+
+# 40. LGPD
+
+Estruturar o sistema considerando:
+
+- minimização de dados;
+- finalidade;
+- segurança;
+- controle de acesso;
+- exclusão quando aplicável;
+- política de privacidade;
+- consentimento quando necessário.
+
+Não coletar informações desnecessárias.
+
+---
+
+# 41. TESTES
+
+Criar testes:
+
+### Backend
+
+- Unit Tests
+- Integration Tests
+- Repository Tests
+- API Tests
+- Payment Tests
+- Webhook Tests
+
+### Flutter
+
+- Unit Tests
+- Widget Tests
+- Integration Tests
+
+Testar principalmente:
+
+```text
+Login
+Produto
+Carrinho
+Checkout
+Pagamento
+Webhook
+Estoque
+Pedido
+Cupom
+```
+
+---
+
+# 42. MOCK DE PAGAMENTO
+
+Criar gateway:
+
+```text
+MockPaymentGateway
+```
+
+Para desenvolvimento e testes.
+
+Permitir simular:
+
+```text
+PAYMENT_APPROVED
+PAYMENT_DENIED
+PAYMENT_PENDING
+PAYMENT_CANCELLED
+```
+
+Não utilizar pagamentos reais durante desenvolvimento.
+
+---
+
+# 43. API
+
+Criar API REST documentada.
+
+Exemplos:
+
+```text
+GET /api/v1/products
+
+GET /api/v1/products/:id
+
+POST /api/v1/cart
+
+POST /api/v1/cart/items
+
+PATCH /api/v1/cart/items/:id
+
+DELETE /api/v1/cart/items/:id
+
+POST /api/v1/orders
+
+GET /api/v1/orders/:id
+
+POST /api/v1/payments
+
+POST /api/v1/webhooks/payment
+```
+
+Admin:
+
+```text
+POST /api/v1/admin/products
+
+PATCH /api/v1/admin/products/:id
+
+DELETE /api/v1/admin/products/:id
+
+GET /api/v1/admin/orders
+```
+
+Versionar API:
+
+```text
+/api/v1/
+```
+
+---
+
+# 44. API DOCUMENTATION
+
+Criar documentação utilizando:
+
+**OpenAPI / Swagger**
+
+Documentar:
+
+- endpoints;
+- parâmetros;
+- responses;
+- erros;
+- autenticação;
+- exemplos.
+
+---
+
+# 45. PADRÃO DE ERROS
+
+Criar resposta padronizada.
+
+Exemplo:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "PRODUCT_OUT_OF_STOCK",
+    "message": "Produto sem estoque"
+  }
+}
+```
+
+Nunca retornar stack trace para o cliente.
+
+---
+
+# 46. PRD
+
+Antes da implementação, gerar um PRD contendo:
+
+## Product Vision
+
+## Problem
+
+## Target Users
+
+## Goals
+
+## Non Goals
+
+## User Stories
+
+## Functional Requirements
+
+## Non Functional Requirements
+
+## Acceptance Criteria
+
+## Metrics
+
+## Risks
+
+## Future Improvements
+
+---
+
+# 47. ARCHITECTURE DOCUMENT
+
+Gerar documento:
+
+```text
+docs/ARCHITECTURE.md
+```
+
+Explicar:
+
+- arquitetura;
+- módulos;
+- dependências;
+- fluxo de dados;
+- autenticação;
+- pagamento;
+- banco;
+- storage;
+- frontend;
+- infraestrutura.
+
+---
+
+# 48. RULES
+
+Criar:
+
+```text
+docs/RULES.md
+```
+
+Definir regras obrigatórias do projeto.
+
+Exemplos:
+
+- Flutter não contém regra de negócio crítica.
+- API é responsável pela autorização.
+- Domain não depende de infraestrutura.
+- Secrets nunca ficam no frontend.
+- Todo pagamento é confirmado pelo backend.
+- Todo webhook deve ser idempotente.
+- Todo estoque possui movimentação.
+- Toda alteração administrativa crítica gera auditoria.
+
+---
+
+# 49. DESIGN DOCUMENT
+
+Criar:
+
+```text
+docs/DESIGN.md
+```
+
+Documentar:
+
+- Design System;
+- cores;
+- tipografia;
+- espaçamento;
+- componentes;
+- responsividade;
+- estados;
+- acessibilidade.
+
+---
+
+# 50. TASKS
+
+Criar backlog técnico:
+
+```text
+TASKS.md
+```
+
+Organizar:
+
+```text
+EPIC 01 — Infrastructure
+
+TASK 01 — Repository
+TASK 02 — Database
+TASK 03 — Backend base
+TASK 04 — Flutter base
+
+EPIC 02 — Authentication
+
+EPIC 03 — Products
+
+EPIC 04 — Catalog
+
+EPIC 05 — Cart
+
+EPIC 06 — Checkout
+
+EPIC 07 — Payment
+
+EPIC 08 — Orders
+
+EPIC 09 — Admin
+
+EPIC 10 — Shipping
+
+EPIC 11 — Security
+
+EPIC 12 — Tests
+
+EPIC 13 — Deployment
+```
+
+Cada task deve possuir:
+
+```text
+Objetivo
+Descrição
+Dependências
+Critérios de aceite
+Arquivos afetados
+Testes
+Status
+```
+
+---
+
+# 51. DESENVOLVIMENTO POR FASES
+
+Não tentar construir tudo simultaneamente.
+
+Executar na seguinte ordem:
+
+## FASE 1
+
+PRD
+
+↓
+
+Architecture
+
+↓
+
+Rules
+
+↓
+
+Design
+
+↓
+
+Database Design
+
+---
+
+## FASE 2
+
+Backend Go
+
+↓
+
+Database
+
+↓
+
+Repositories
+
+↓
+
+Domain
+
+↓
+
+Use Cases
+
+↓
+
+API
+
+↓
+
+Tests
+
+---
+
+## FASE 3
+
+Flutter
+
+↓
+
+Design System
+
+↓
+
+Catalog
+
+↓
+
+Product
+
+↓
+
+Cart
+
+↓
+
+Checkout
+
+---
+
+## FASE 4
+
+Payment
+
+↓
+
+Gateway abstraction
+
+↓
+
+PIX
+
+↓
+
+Card
+
+↓
+
+Webhook
+
+↓
+
+Idempotency
+
+---
+
+## FASE 5
+
+Admin
+
+↓
+
+Products
+
+↓
+
+Inventory
+
+↓
+
+Orders
+
+↓
+
+Coupons
+
+---
+
+## FASE 6
+
+Security
+
+↓
+
+LGPD
+
+↓
+
+RBAC
+
+↓
+
+Audit
+
+↓
+
+Rate Limit
+
+---
+
+## FASE 7
+
+Tests
+
+↓
+
+Integration
+
+↓
+
+E2E
+
+↓
+
+Performance
+
+---
+
+## FASE 8
+
+Production
+
+↓
+
+CI/CD
+
+↓
+
+Environment
+
+↓
+
+Deploy
+
+↓
+
+Monitoring
+
+↓
+
+Backup
+
+---
+
+# 52. CI/CD
+
+Preparar pipeline para:
+
+```text
+Git Push
+↓
+Lint
+↓
+Unit Tests
+↓
+Integration Tests
+↓
+Build
+↓
+Deploy
+```
+
+Separar:
+
+```text
+dev
+staging
+production
+```
+
+Nunca fazer deploy direto sem validação.
+
+---
+
+# 53. OBSERVABILIDADE
+
+Preparar estrutura para monitoramento:
+
+- logs;
+- erros;
+- performance;
+- API latency;
+- pagamentos;
+- webhooks;
+- falhas de banco.
+
+---
+
+# 54. BACKUP
+
+Utilizar os mecanismos de backup disponíveis no PostgreSQL/Supabase.
+
+Documentar:
+
+- estratégia;
+- frequência;
+- retenção;
+- recuperação.
+
+---
+
+# 55. CRITÉRIO DE ACEITE FINAL
+
+O projeto somente será considerado concluído quando for possível executar este fluxo:
+
+```text
+ADMIN
+↓
+Login
+↓
+Cadastrar categoria
+↓
+Cadastrar produto
+↓
+Adicionar imagens
+↓
+Criar variações
+↓
+Definir preço
+↓
+Definir estoque
+↓
+Publicar
+```
+
+Depois:
+
+```text
+CLIENTE
+↓
+Abrir link
+↓
+Visualizar catálogo
+↓
+Pesquisar produto
+↓
+Abrir produto
+↓
+Escolher tamanho/cor
+↓
+Adicionar ao carrinho
+↓
+Checkout
+↓
+Informar endereço
+↓
+Escolher entrega
+↓
+PIX/CARTÃO
+↓
+Pagamento
+```
+
+Depois:
+
+```text
+GATEWAY
+↓
+Webhook
+↓
+API GO
+↓
+Validar assinatura
+↓
+Idempotência
+↓
+Confirmar pagamento
+↓
+Atualizar pedido
+↓
+Baixar estoque
+↓
+Registrar auditoria
+```
+
+Finalmente:
+
+```text
+CLIENTE
+↓
+Pedido confirmado
+↓
+Acompanhar pedido
+```
+
+---
+
+# 56. REGRA FINAL DO PROJETO
+
+Não sacrificar arquitetura para entregar rapidamente uma interface visual.
+
+Não criar código desnecessário.
+
+Não criar abstrações sem necessidade real.
+
+Utilizar:
+
+**KISS + SOLID + Clean Architecture + boas práticas de engenharia.**
+
+A aplicação deve ser:
+
+- leve;
+- rápida;
+- segura;
+- simples de administrar;
+- simples para o cliente;
+- preparada para crescimento;
+- fácil de manter;
+- testável;
+- documentada;
+- pronta para produção.
+
+Antes de implementar qualquer módulo, analisar sua responsabilidade dentro da arquitetura.
+
+Quando houver dúvida entre duas soluções, escolher a solução que ofereça o melhor equilíbrio entre:
+
+**segurança + simplicidade + performance + manutenção.**
+
+O resultado final deve ser um **e-commerce profissional real**, e não somente um mockup ou protótipo visual.
