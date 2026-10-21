@@ -108,7 +108,7 @@ func main() {
 		os.Exit(1)
 	}
 	receiptHandler := &httpapi.ReceiptHandler{Service: receiptService, Delivery: receiptDelivery, Auth: app.Auth}
-	router := httpapi.NewRouter(app, logger, httpapi.RouterConfig{Receipts: receiptHandler, MercadoPago: mp, SettlePayment: settle, AllowedOrigins: cfg.CORSAllowedOrigins, AppEnv: cfg.AppEnv, AdminEmail: cfg.AdminEmail, AdminPasswordHash: cfg.AdminPasswordHash, Readiness: ready, Automation: &httpapi.AutomationHandler{Service: assistant}})
+	router := httpapi.NewRouter(app, logger, httpapi.RouterConfig{DatabaseConfigured: cfg.DatabaseURL != "", MediaDir: os.Getenv("MEDIA_DIR"), Receipts: receiptHandler, MercadoPago: mp, SettlePayment: settle, AllowedOrigins: cfg.CORSAllowedOrigins, AppEnv: cfg.AppEnv, AdminEmail: cfg.AdminEmail, AdminPasswordHash: cfg.AdminPasswordHash, Readiness: ready, Automation: &httpapi.AutomationHandler{Service: assistant}})
 	server := &http.Server{Addr: cfg.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()

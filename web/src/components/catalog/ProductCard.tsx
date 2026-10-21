@@ -1,7 +1,9 @@
 "use client";
+import "./product-details.css";
 
 import { useState } from "react";
 import { Icon } from "../ui/Icon";
+import { productImageURL } from "../../lib/api";
 import { Product } from "../../types";
 
 type ProductCardProps = {
@@ -31,16 +33,22 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
     : 0;
 
   const [added, setAdded] = useState(false);
+  const [showCart, setShowCart] = useState(false);
+  const productHref = `/produto/${encodeURIComponent(product.slug)}${variantID ? `?variacao=${encodeURIComponent(variantID)}` : ""}`;
   return (
     <article className="product-card">
-      <div className="product-media">
+      <a
+        className="product-media"
+        href={productHref}
+        aria-label={`Ver produto: ${product.name}`}
+      >
         {product.badge && (
           <span className="product-badge">{product.badge}</span>
         )}
         {discount > 0 && <span className="discount-badge">-{discount}%</span>}
         <img
           className="product-image"
-          src={variant?.ImageURL || product.image}
+          src={productImageURL(variant?.ImageURL || product.image)}
           alt={product.name}
           loading="lazy"
           onError={(e) => {
@@ -48,7 +56,7 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
               e.currentTarget.src = "/placeholder-product.svg";
           }}
         />
-      </div>
+      </a>
       <div className="product-body">
         <div className="product-meta">
           <span className="brand-label">{product.brand}</span>
@@ -56,8 +64,16 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
             <span /> {stock > 0 ? "Disponível" : "Esgotado"}
           </span>
         </div>
-        <h3 className="product-title">{product.name}</h3>
+        <h3 className="product-title">
+          <a href={productHref}>{product.name}</a>
+        </h3>
         <p className="product-desc">{product.description}</p>
+        {product.description && (
+          <details>
+            <summary>Ver descrição completa</summary>
+            <p className="product-description-full">{product.description}</p>
+          </details>
+        )}
         <div className="swatches">
           {product.colors.slice(0, 4).map((color) => (
             <span key={color}>{color}</span>
@@ -93,12 +109,23 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
           onClick={() => {
             onQuickAdd(product, variant?.Size, variant?.Color, variant?.ID);
             setAdded(true);
+            setShowCart(true);
             setTimeout(() => setAdded(false), 1800);
           }}
         >
           <Icon name={added ? "check" : "bag"} width="17" height="17" />
           {stock > 0 ? (added ? "Adicionado" : "Adicionar") : "Esgotado"}
         </button>
+        {showCart && (
+          <a
+            className="product-cart-shortcut"
+            href="/checkout"
+            aria-label={`Ver carrinho após adicionar ${product.name}`}
+          >
+            <Icon name="check" width="14" height="14" /> Ver carrinho{" "}
+            <Icon name="arrow" width="14" height="14" />
+          </a>
+        )}
       </div>
     </article>
   );

@@ -1,9 +1,10 @@
 "use client";
+import "../../components/catalog/product-details.css";
 import { FormEvent, useRef, useState } from "react";
 import { ReceiptActions } from "../../components/receipts/ReceiptActions";
 import { StoreLayout } from "../../components/layout/StoreLayout";
 import { useCart } from "../../context/CartContext";
-import { api, OrderReceipt } from "../../lib/api";
+import { api, OrderReceipt, productImageURL } from "../../lib/api";
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -120,34 +121,80 @@ export default function CheckoutPage() {
             <section className="panel">
               <h2>Carrinho</h2>
               {!items.length && <p>Carrinho vazio.</p>}
-              {items.map((i) => (
-                <div className="cart-line" key={i.id}>
-                  <div>
-                    <strong>{i.product.name}</strong>
-                    <p>
-                      {i.selectedSize} {i.selectedColor}
-                    </p>
+              {!items.length && (
+                <a className="button" href="/#catalogo">
+                  Escolher produtos
+                </a>
+              )}
+              {items.map((i) => {
+                const variant = i.product.variants?.find(
+                  (v) => v.ID === i.variantId,
+                );
+                const unitPrice =
+                  (variant?.PriceCents ??
+                    (i.product.promotionalPrice ?? i.product.price) * 100) /
+                  100;
+                return (
+                  <div className="cart-line cart-product-line" key={i.id}>
+                    <a
+                      className="cart-product-photo"
+                      href={`/produto/${encodeURIComponent(i.product.slug)}`}
+                      aria-label={`Ver produto: ${i.product.name}`}
+                    >
+                      <img
+                        src={productImageURL(
+                          variant?.ImageURL || i.product.image,
+                        )}
+                        alt={i.product.name}
+                        onError={(e) => {
+                          if (
+                            !e.currentTarget.src.endsWith(
+                              "/placeholder-product.svg",
+                            )
+                          )
+                            e.currentTarget.src = "/placeholder-product.svg";
+                        }}
+                      />
+                    </a>
+                    <div className="cart-product-info">
+                      <a
+                        href={`/produto/${encodeURIComponent(i.product.slug)}`}
+                      >
+                        <strong>{i.product.name}</strong>
+                      </a>
+                      <p>
+                        {[i.selectedSize, i.selectedColor, variant?.Model]
+                          .filter(Boolean)
+                          .join(" / ")}
+                      </p>
+                      <span>{money.format(unitPrice)} por unidade</span>
+                    </div>
+                    <div className="cart-product-controls">
+                      <input
+                        aria-label={`Quantidade de ${i.product.name}`}
+                        className="input"
+                        type="number"
+                        min="1"
+                        max={variant?.Stock ?? i.product.stock}
+                        value={i.quantity}
+                        onChange={(e) =>
+                          updateQuantity(i.id, Number(e.target.value))
+                        }
+                      />
+                      <strong aria-label={`Subtotal de ${i.product.name}`}>
+                        {money.format(unitPrice * i.quantity)}
+                      </strong>
+                      <button
+                        type="button"
+                        className="button"
+                        onClick={() => removeFromCart(i.id)}
+                      >
+                        Remover
+                      </button>
+                    </div>
                   </div>
-                  <input
-                    aria-label={`Quantidade de ${i.product.name}`}
-                    className="input"
-                    type="number"
-                    min="1"
-                    max={i.product.stock}
-                    value={i.quantity}
-                    onChange={(e) =>
-                      updateQuantity(i.id, Number(e.target.value))
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => removeFromCart(i.id)}
-                  >
-                    Remover
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </section>
             <section className="panel checkout-step">
               <h2>Seus dados</h2>

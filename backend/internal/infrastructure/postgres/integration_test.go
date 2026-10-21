@@ -168,3 +168,60 @@ func TestPostgresPaymentSettlementAndReview(t *testing.T) {
 		t.Fatal("stale stock edit accepted")
 	}
 }
+
+func TestPostgresAdminGalleryAndConcurrentStockAdjustments(t *testing.T) {
+	db := testDatabase(t)
+	ctx := context.Background()
+	repo := NewProductRepository(db)
+	service := application.NewAdminProductService(repo)
+	images := []domain.ProductImage{{URL: "https://example.com/front.jpg", Alt: "Frente"}, {URL: "https://example.com/back.jpg", Alt: "Costas"}}
+	p, err := service.Save(ctx, application.SaveProductInput{Name: "Camisa Admin", SKU: "ADM", PriceCents: 10000, Status: "PUBLISHED", Images: &images, Variants: []domain.ProductVariant{{SKU: "ADM-M", Size: "M", Stock: 2}, {SKU: "ADM-G", Size: "G", Stock: 3}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Images) != 2 || p.Images[1].Position != 1 || len(p.Variants) != 2 {
+		t.Fatal("gallery or variants not hydrated")
+	}
+	variant := p.Variants[0]
+	var before int
+	if err = db.QueryRow(`SELECT count(*) FROM inventory_movements WHERE product_variant_id=$1`, variant.ID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	results := make(chan error, 2)
+	for _, quantity := range []int{10, 11} {
+		wg.Add(1)
+		go func(q int) {
+			defer wg.Done()
+			_, err := service.AdjustStock(ctx, p.ID, variant.ID, q, variant.Stock)
+			results <- err
+		}(quantity)
+	}
+	wg.Wait()
+	close(results)
+	success := 0
+	for err := range results {
+		if err == nil {
+			success++
+		}
+	}
+	if success != 1 {
+		t.Fatalf("expected one successful adjustment, got %d", success)
+	}
+	latest, err := repo.FindByID(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Variants[0].Stock != 10 && latest.Variants[0].Stock != 11 {
+		t.Fatal("incorrect final stock")
+	}
+	var after int
+	if err = db.QueryRow(`SELECT count(*) FROM inventory_movements WHERE product_variant_id=$1`, variant.ID).Scan(&after); err != nil || after != before+1 {
+		t.Fatalf("stock movement duplicated or missing: %d -> %d %v", before, after, err)
+	}
+	images[0], images[1] = images[1], images[0]
+	updated, err := service.Save(ctx, application.SaveProductInput{ID: p.ID, Name: p.Name, Slug: p.Slug, SKU: p.SKU, PriceCents: p.PriceCents, Status: "PUBLISHED", Images: &images})
+	if err != nil || updated.Images[0].Alt != "Costas" || updated.Variants[0].Stock != latest.Variants[0].Stock {
+		t.Fatalf("gallery reordering changed stock: %v", err)
+	}
+}

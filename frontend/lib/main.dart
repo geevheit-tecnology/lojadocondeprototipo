@@ -526,6 +526,10 @@ String _imageFromApi(List<dynamic> images) {
   for (final item in images) {
     final image = _asMap(item);
     final url = _asString(image['URL'] ?? image['url']);
+    if (url.startsWith('/api/v1/media/')) {
+      const base = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://127.0.0.1:8080');
+      return '${base.replaceFirst(RegExp(r'/$'), '')}$url';
+    }
     if (url.isNotEmpty) return url;
   }
   return 'https://images.unsplash.com/photo-1441986300917-64674bd600d8';

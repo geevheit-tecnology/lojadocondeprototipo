@@ -2,6 +2,15 @@ import { Product } from "../types";
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8080"
 ).replace(/\/$/, "");
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 export async function api<T>(
   path: string,
   options: RequestInit = {},
@@ -11,7 +20,9 @@ export async function api<T>(
     ...options,
     cache: "no-store",
     headers: {
-      "Content-Type": "application/json",
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
@@ -19,8 +30,9 @@ export async function api<T>(
   });
   const body = await response.json();
   if (!response.ok || !body.success)
-    throw new Error(
+    throw new ApiError(
       body.error?.message || "Não foi possível concluir a operação.",
+      response.status,
     );
   return body.data as T;
 }
@@ -31,7 +43,7 @@ export type ApiVariant = {
   Color: string;
   Model: string;
   Stock: number;
-  PriceCents?: number;
+  PriceCents?: number | null;
   ImageURL?: string;
 };
 export type ApiProduct = {
@@ -40,11 +52,14 @@ export type ApiProduct = {
   Slug: string;
   Description: string;
   Brand: string;
+  CategoryID?: string;
   SKU: string;
   PriceCents: number;
   PromotionalCents?: number;
   Status: string;
-  Images?: { URL: string }[];
+  Images?: { URL: string; Alt?: string; Position?: number }[];
+  CreatedAt?: string;
+  UpdatedAt?: string;
   Variants?: ApiVariant[];
 };
 export type ApiOrder = {
@@ -52,11 +67,29 @@ export type ApiOrder = {
   Number: string;
   Status: string;
   CustomerName: string;
+  CustomerEmail?: string;
+  CustomerPhone?: string;
+  Address?: string;
+  Items?: {
+    ProductID: string;
+    VariantID: string;
+    Name: string;
+    SKU: string;
+    Quantity: number;
+    UnitCents: number;
+    TotalCents: number;
+  }[];
+  SubtotalCents?: number;
+  ShippingCents?: number;
+  DiscountCents?: number;
   TotalCents: number;
   CreatedAt: string;
   PaymentReview?: boolean;
 };
 export type OrderReceipt = { order: ApiOrder; access_token: string };
+export function productImageURL(url: string) {
+  return url.startsWith("/api/v1/media/") ? `${API_URL}${url}` : url;
+}
 export function mapProduct(p: ApiProduct): Product {
   const variants = p.Variants || [];
   return {
@@ -74,7 +107,7 @@ export function mapProduct(p: ApiProduct): Product {
       ? { promotionalPrice: p.PromotionalCents / 100 }
       : {}),
     stock: variants.reduce((n, v) => n + v.Stock, 0),
-    image: p.Images?.[0]?.URL || "/placeholder-product.svg",
+    image: productImageURL(p.Images?.[0]?.URL || "/placeholder-product.svg"),
     colors: [...new Set(variants.map((v) => v.Color).filter(Boolean))],
     sizes: [...new Set(variants.map((v) => v.Size).filter(Boolean))],
     rating: 0,

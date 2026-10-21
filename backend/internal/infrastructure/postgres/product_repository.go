@@ -42,7 +42,7 @@ func (r ProductRepository) List(ctx context.Context, search domain.ProductSearch
 		SELECT id, name, slug, description, category_id, brand, sku, price_cents, promotional_price_cents, status, created_at, updated_at
 		FROM products
 		WHERE `+where+`
-		ORDER BY created_at DESC
+		ORDER BY created_at DESC, id DESC
 		LIMIT $`+fmt.Sprint(limitArg)+` OFFSET $`+fmt.Sprint(offsetArg), args...)
 	if err != nil {
 		return nil, 0, err
@@ -156,6 +156,34 @@ func (r ProductRepository) UpdateStatus(ctx context.Context, id string, status d
 		return domain.Product{}, err
 	}
 	return r.FindByID(ctx, id)
+}
+
+func (r ProductRepository) AdjustStock(ctx context.Context, productID, variantID string, quantity, expected int) (domain.Product, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Product{}, err
+	}
+	defer tx.Rollback()
+	var previous int
+	err = tx.QueryRowContext(ctx, `SELECT i.quantity FROM inventory i JOIN product_variants v ON v.id=i.product_variant_id WHERE v.id=$1 AND v.product_id=$2 FOR UPDATE OF i`, variantID, productID).Scan(&previous)
+	if err != nil {
+		return domain.Product{}, err
+	}
+	if previous != expected {
+		return domain.Product{}, errors.New("stock changed; reload before editing")
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE inventory SET quantity=$2,updated_at=now() WHERE product_variant_id=$1`, variantID, quantity); err != nil {
+		return domain.Product{}, err
+	}
+	if previous != quantity {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_movements(product_variant_id,type,quantity) VALUES($1,'ajuste',$2)`, variantID, quantity-previous); err != nil {
+			return domain.Product{}, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return domain.Product{}, err
+	}
+	return r.FindByID(ctx, productID)
 }
 
 func (r ProductRepository) findOne(ctx context.Context, where string, arg any) (domain.Product, error) {

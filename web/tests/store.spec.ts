@@ -84,7 +84,9 @@ async function mockAPI(
         access_token: "private-token",
       };
     } else if (url.pathname.endsWith("/orders/order-1")) {
-      expect(req.headers().authorization).toBe("Bearer private-token");
+      expect(["Bearer private-token", "Bearer owner-token"]).toContain(
+        req.headers().authorization,
+      );
       data = {
         ID: "order-1",
         Number: "LC-123",
@@ -121,6 +123,10 @@ test("owner panel starts with WhatsApp and AI disabled", async ({ page }) => {
   await page.getByLabel("E-mail", { exact: true }).fill("owner@example.com");
   await page.getByLabel("Senha", { exact: true }).fill("test-password");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Visão geral", exact: true }),
+  ).toBeVisible();
+  await page.goto("/admin/atendimento");
   await expect(
     page.getByText("Integração externa desativada para validação", {
       exact: false,
@@ -315,6 +321,10 @@ test("owner can export JSON and TXT while direct sending stays off", async ({
   await page.getByLabel("E-mail", { exact: true }).fill("owner@example.com");
   await page.getByLabel("Senha", { exact: true }).fill("test-password");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Visão geral", exact: true }),
+  ).toBeVisible();
+  await page.goto("/admin/pedidos/order-1");
   await page
     .getByText("Recibo e arquivos deste pedido", { exact: true })
     .click();
@@ -327,5 +337,221 @@ test("owner can export JSON and TXT while direct sending stays off", async ({
   }
   await expect(
     page.getByRole("button", { name: "Enviar por WhatsApp" }),
+  ).toBeDisabled();
+});
+
+test("owner uploads a photo and saves description without losing product fields", async ({
+  page,
+}) => {
+  await mockAPI(page);
+  const existing = {
+    ...product,
+    CategoryID: "cat-shirts",
+    PromotionalCents: 9000,
+    Images: [
+      { URL: "https://example.com/original.jpg" },
+      { URL: "https://example.com/second.jpg" },
+    ],
+  };
+  await page.route("**/api/v1/admin/products", async (route) => {
+    if (route.request().method() === "GET")
+      await route.fulfill({ json: { success: true, data: [existing] } });
+    else await route.fulfill({ json: { success: true, data: existing } });
+  });
+  const uploaded = "/api/v1/media/0123456789abcdef0123456789abcdef.jpg";
+  await page.route("**/api/v1/admin/media", async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer owner-token");
+    expect(route.request().headers()["content-type"]).toContain(
+      "multipart/form-data; boundary=",
+    );
+    await route.fulfill({ json: { success: true, data: { url: uploaded } } });
+  });
+  const saves: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/admin/products/product-1", async (route) => {
+    saves.push(route.request().postDataJSON());
+    await route.fulfill({ json: { success: true, data: existing } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin");
+  await page.getByLabel("E-mail", { exact: true }).fill("owner@example.com");
+  await page.getByLabel("Senha", { exact: true }).fill("test-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Visão geral", exact: true }),
+  ).toBeVisible();
+  await page.goto("/admin/produtos");
+  await page.getByRole("link", { name: "Editar", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Descrição", exact: true })
+    .fill("Linho natural\n\nCuidados: lavar à mão.");
+  await page.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(page.getByText("Produto salvo com sucesso.")).toBeVisible();
+  expect(saves[0]).not.toHaveProperty("image_url");
+  expect(saves[0]).toMatchObject({
+    slug: "camisa",
+    category_id: "cat-shirts",
+    promotional_price_cents: 9000,
+  });
+  await page.getByRole("link", { name: "Editar", exact: true }).click();
+  await page.getByLabel("Enviar foto do computador").setInputFiles({
+    name: "bad.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from("<svg/>"),
+  });
+  await expect(page.locator(".admin-gallery").getByRole("alert")).toContainText(
+    "JPG ou PNG",
+  );
+  await page.getByLabel("Enviar foto do computador").setInputFiles({
+    name: "shirt.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("browser upload transport fixture"),
+  });
+  await expect(page.locator(".admin-gallery").getByRole("alert")).toHaveCount(
+    0,
+  );
+  await page
+    .getByRole("textbox", { name: "Descrição", exact: true })
+    .fill("Descrição nova\n\nMedidas e cuidados.");
+  await expect(page.getByLabel("Prévia do conteúdo")).toContainText(
+    "Descrição nova",
+  );
+  await page.screenshot({
+    path: "/tmp/loja-spec1-admin-mobile.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(page.getByText("Produto salvo com sucesso.")).toBeVisible();
+  expect(saves[1]).toMatchObject({
+    images: expect.arrayContaining([
+      expect.objectContaining({ URL: uploaded }),
+    ]),
+    description: "Descrição nova\n\nMedidas e cuidados.",
+    promotional_price_cents: 9000,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+});
+
+test("product photos open details and buying keeps the selected variant and quantity", async ({
+  page,
+}) => {
+  await mockAPI(page, "variant-2");
+  await page.route("**/api/v1/products/camisa", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          ...product,
+          Description: "Linho natural.\n\nMedidas e cuidados: lavar à mão.",
+          Images: [
+            { URL: "/images/editorial-fashion.jpg" },
+            { URL: "/images/editorial-wardrobe.jpg" },
+          ],
+        },
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByLabel("Variação de Camisa Conde").selectOption("variant-2");
+  await page
+    .getByRole("link", { name: "Ver produto: Camisa Conde", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/produto\/camisa\?variacao=variant-2/);
+  await expect(
+    page.getByRole("heading", { name: "Camisa Conde", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Variação de Camisa Conde")).toHaveValue(
+    "variant-2",
+  );
+  await expect(page.locator(".product-detail-price")).toContainText("150,00");
+  await expect(page.locator(".product-detail-description")).toContainText(
+    "Medidas e cuidados: lavar à mão.",
+  );
+  await page.getByRole("button", { name: "Ver foto 2", exact: true }).click();
+  await expect(page.locator(".product-detail-photo img")).toHaveAttribute(
+    "src",
+    "/images/editorial-wardrobe.jpg",
+  );
+  await page.getByRole("button", { name: "Ampliar foto do produto" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Foto ampliada do produto" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("dialog", { name: "Foto ampliada do produto" }),
+  ).not.toBeVisible();
+  await page.getByRole("button", { name: "Aumentar quantidade" }).click();
+  await expect(page.getByLabel("Quantidade", { exact: true })).toHaveValue("2");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page
+    .getByRole("button", { name: "Comprar agora", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/checkout$/);
+  await expect(page.getByLabel("Subtotal de Camisa Conde")).toContainText(
+    "300,00",
+  );
+  await expect(page.getByText(/150,00 por unidade/)).toBeVisible();
+  await page.getByLabel("Quantidade de Camisa Conde").fill("1");
+  await expect(page.getByLabel("Subtotal de Camisa Conde")).toContainText(
+    "150,00",
+  );
+  await page.getByLabel("Nome completo").fill("Cliente");
+  await page.getByLabel("E-mail", { exact: true }).fill("client@example.com");
+  await page.getByLabel("Telefone", { exact: true }).fill("11999999999");
+  await page.getByRole("button", { name: "Registrar pedido" }).click();
+  await expect(page.getByText("LC-123", { exact: true })).toBeVisible();
+});
+
+test("product details recover from a missing product and block sold out variants", async ({
+  page,
+}) => {
+  await mockAPI(page);
+  let available = false;
+  await page.route("**/api/v1/products/camisa", (route) =>
+    route.fulfill(
+      available
+        ? {
+            json: {
+              success: true,
+              data: {
+                ...product,
+                Variants: product.Variants.map((v) => ({ ...v, Stock: 0 })),
+              },
+            },
+          }
+        : {
+            status: 404,
+            json: {
+              success: false,
+              error: { message: "Produto não encontrado" },
+            },
+          },
+    ),
+  );
+  await page.goto("/produto/camisa");
+  await expect(
+    page.getByRole("heading", { name: "Produto indisponível" }),
+  ).toBeVisible();
+  available = true;
+  await page.getByRole("button", { name: "Tentar novamente" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Camisa Conde", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Esta variação está esgotada", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Comprar agora", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Adicionar ao carrinho", exact: true }),
   ).toBeDisabled();
 });

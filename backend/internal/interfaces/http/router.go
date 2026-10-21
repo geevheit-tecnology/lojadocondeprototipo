@@ -14,20 +14,26 @@ import (
 )
 
 type RouterConfig struct {
-	Receipts          *ReceiptHandler
-	SettlePayment     func(context.Context, domain.Payment) error
-	MercadoPago       *mercadopago.Gateway
-	AllowedOrigins    []string
-	AppEnv            string
-	AdminEmail        string
-	AdminPasswordHash string
-	Readiness         func(context.Context) error
-	Automation        *AutomationHandler
+	MediaDir           string
+	DatabaseConfigured bool
+	Receipts           *ReceiptHandler
+	SettlePayment      func(context.Context, domain.Payment) error
+	MercadoPago        *mercadopago.Gateway
+	AllowedOrigins     []string
+	AppEnv             string
+	AdminEmail         string
+	AdminPasswordHash  string
+	Readiness          func(context.Context) error
+	Automation         *AutomationHandler
 }
 
 func NewRouter(app application.Services, logger *slog.Logger, cfg RouterConfig) http.Handler {
 	api := apiHandler{app: app, logger: logger}
 	mux := http.NewServeMux()
+	mux.Handle("GET /api/v1/admin/system", requireRole(app.Auth, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, response{Success: true, Data: map[string]any{"database": cfg.DatabaseConfigured, "media": cfg.MediaDir != "", "payments": cfg.MercadoPago != nil, "environment": cfg.AppEnv}})
+	}, domain.RoleAdmin, domain.RoleSuperAdmin))
+	registerMedia(mux, app.Auth, cfg.MediaDir)
 	if cfg.Receipts != nil {
 		cfg.Receipts.Register(mux)
 	}
@@ -127,6 +133,8 @@ func NewRouter(app application.Services, logger *slog.Logger, cfg RouterConfig) 
 	}, domain.RoleAdmin, domain.RoleSuperAdmin))
 	mux.Handle("POST /api/v1/admin/products", requireRole(app.Auth, api.saveAdminProduct, domain.RoleAdmin, domain.RoleSuperAdmin))
 	mux.Handle("PATCH /api/v1/admin/products/{id}", requireRole(app.Auth, api.saveAdminProduct, domain.RoleAdmin, domain.RoleSuperAdmin))
+	mux.Handle("PATCH /api/v1/admin/products/{id}/status", requireRole(app.Auth, api.setProductStatus, domain.RoleAdmin, domain.RoleSuperAdmin))
+	mux.Handle("PATCH /api/v1/admin/products/{id}/variants/{variantID}/stock", requireRole(app.Auth, api.adjustStock, domain.RoleAdmin, domain.RoleSuperAdmin))
 	mux.Handle("DELETE /api/v1/admin/products/{id}", requireRole(app.Auth, api.archiveAdminProduct, domain.RoleAdmin, domain.RoleSuperAdmin))
 	return requestLog(logger, cors(cfg.AllowedOrigins, rateLimit(recoverer(errorEnvelope(mux)))))
 }

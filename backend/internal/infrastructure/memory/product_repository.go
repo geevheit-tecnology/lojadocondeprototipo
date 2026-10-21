@@ -49,7 +49,7 @@ func (r *ProductRepository) List(ctx context.Context, search domain.ProductSearc
 			continue
 		}
 		if query == "" || strings.Contains(strings.ToLower(product.Name), query) || strings.Contains(strings.ToLower(product.Brand), query) {
-			filtered = append(filtered, product)
+			filtered = append(filtered, cloneProduct(product))
 		}
 	}
 	total := len(filtered)
@@ -69,7 +69,7 @@ func (r *ProductRepository) FindBySlug(ctx context.Context, slug string) (domain
 	defer r.mu.RUnlock()
 	for _, product := range r.products {
 		if product.Slug == slug && product.Status == domain.ProductPublished {
-			return product, nil
+			return cloneProduct(product), nil
 		}
 	}
 	return domain.Product{}, errors.New("product not found")
@@ -80,7 +80,7 @@ func (r *ProductRepository) FindByID(ctx context.Context, id string) (domain.Pro
 	defer r.mu.RUnlock()
 	for _, product := range r.products {
 		if product.ID == id {
-			return product, nil
+			return cloneProduct(product), nil
 		}
 	}
 	return domain.Product{}, errors.New("product not found")
@@ -107,12 +107,27 @@ func (r *ProductRepository) Save(ctx context.Context, product domain.Product) (d
 	}
 	for index := range r.products {
 		if r.products[index].ID == product.ID {
+			product.Variants = append([]domain.ProductVariant(nil), product.Variants...)
+			for i := range product.Variants {
+				for _, current := range r.products[index].Variants {
+					if current.ID != product.Variants[i].ID {
+						continue
+					}
+					expected := product.Variants[i].ExpectedStock
+					if expected != nil && current.Stock != *expected {
+						return domain.Product{}, errors.New("stock changed; reload before editing")
+					}
+					if expected == nil {
+						product.Variants[i].Stock = current.Stock
+					}
+				}
+			}
 			r.products[index] = product
-			return product, nil
+			return cloneProduct(product), nil
 		}
 	}
 	r.products = append(r.products, product)
-	return product, nil
+	return cloneProduct(product), nil
 }
 
 func (r *ProductRepository) UpdateStatus(ctx context.Context, id string, status domain.ProductStatus) (domain.Product, error) {
@@ -122,8 +137,41 @@ func (r *ProductRepository) UpdateStatus(ctx context.Context, id string, status 
 		if r.products[index].ID == id {
 			r.products[index].Status = status
 			r.products[index].UpdatedAt = time.Now()
-			return r.products[index], nil
+			return cloneProduct(r.products[index]), nil
 		}
 	}
 	return domain.Product{}, errors.New("product not found")
+}
+
+func (r *ProductRepository) AdjustStock(ctx context.Context, productID, variantID string, quantity, expected int) (domain.Product, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.products {
+		if r.products[i].ID != productID {
+			continue
+		}
+		for j := range r.products[i].Variants {
+			v := &r.products[i].Variants[j]
+			if v.ID != variantID {
+				continue
+			}
+			if v.Stock != expected {
+				return domain.Product{}, errors.New("stock changed; reload before editing")
+			}
+			v.Stock = quantity
+			r.products[i].UpdatedAt = time.Now()
+			return cloneProduct(r.products[i]), nil
+		}
+	}
+	return domain.Product{}, errors.New("variant not found")
+}
+
+func cloneProduct(p domain.Product) domain.Product {
+	if p.Images != nil {
+		p.Images = append([]domain.ProductImage{}, p.Images...)
+	}
+	if p.Variants != nil {
+		p.Variants = append([]domain.ProductVariant{}, p.Variants...)
+	}
+	return p
 }

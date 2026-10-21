@@ -19,6 +19,7 @@ type ProductWriter interface {
 	ProductRepository
 	Save(ctx context.Context, product Product) (Product, error)
 	UpdateStatus(ctx context.Context, id string, status ProductStatus) (Product, error)
+	AdjustStock(ctx context.Context, productID, variantID string, quantity, expected int) (Product, error)
 }
 
 type OrderRepository interface {
