@@ -12,6 +12,7 @@ import (
 	"lojado-conde/backend/internal/infrastructure/memory"
 	"lojado-conde/backend/internal/infrastructure/mercadopago"
 	"lojado-conde/backend/internal/infrastructure/postgres"
+	"lojado-conde/backend/internal/infrastructure/storage"
 	httpapi "lojado-conde/backend/internal/interfaces/http"
 	"lojado-conde/backend/internal/receipts"
 	"net/http"
@@ -60,8 +61,13 @@ func main() {
 		ready = func(ctx context.Context) error {
 			c, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
-			return db.QueryRowContext(c, `SELECT 1 FROM automation_settings WHERE id=true AND (SELECT count(payment_review) FROM orders WHERE false)=0 AND (SELECT count(checkout_url) FROM payments WHERE false)=0 AND (SELECT count(*) FROM receipt_deliveries WHERE false)=0`).Scan(new(int))
+			return db.QueryRowContext(c, `SELECT 1 FROM automation_settings WHERE id=true AND (SELECT count(actor_ref) FROM audit_logs WHERE false)=0 AND (SELECT count(reservation_expires_at) FROM orders WHERE false)=0 AND (SELECT count(payment_review) FROM orders WHERE false)=0 AND (SELECT count(checkout_url) FROM payments WHERE false)=0 AND (SELECT count(*) FROM receipt_deliveries WHERE false)=0`).Scan(new(int))
 		}
+		if err = ready(ctx); err != nil {
+			logger.Error("database migrations required before startup")
+			os.Exit(1)
+		}
+		go runReservationExpiry(ctx, postgres.NewOrderRepository(db), logger)
 	} else {
 		products = memory.NewProductRepository()
 		orders = memory.NewOrderRepository()
@@ -108,7 +114,16 @@ func main() {
 		os.Exit(1)
 	}
 	receiptHandler := &httpapi.ReceiptHandler{Service: receiptService, Delivery: receiptDelivery, Auth: app.Auth}
-	router := httpapi.NewRouter(app, logger, httpapi.RouterConfig{DatabaseConfigured: cfg.DatabaseURL != "", MediaDir: os.Getenv("MEDIA_DIR"), Receipts: receiptHandler, MercadoPago: mp, SettlePayment: settle, AllowedOrigins: cfg.CORSAllowedOrigins, AppEnv: cfg.AppEnv, AdminEmail: cfg.AdminEmail, AdminPasswordHash: cfg.AdminPasswordHash, Readiness: ready, Automation: &httpapi.AutomationHandler{Service: assistant}})
+	mediaStore, err := storage.FromEnv()
+	if err != nil {
+		logger.Error("invalid image storage configuration", "error", err)
+		os.Exit(1)
+	}
+	var mediaUpload func(context.Context, string, []byte) (string, error)
+	if mediaStore != nil {
+		mediaUpload = mediaStore.Upload
+	}
+	router := httpapi.NewRouter(app, logger, httpapi.RouterConfig{MediaUpload: mediaUpload, DatabaseConfigured: cfg.DatabaseURL != "", MediaDir: os.Getenv("MEDIA_DIR"), Receipts: receiptHandler, MercadoPago: mp, SettlePayment: settle, AllowedOrigins: cfg.CORSAllowedOrigins, AppEnv: cfg.AppEnv, AdminEmail: cfg.AdminEmail, AdminPasswordHash: cfg.AdminPasswordHash, Readiness: ready, Automation: &httpapi.AutomationHandler{Service: assistant}})
 	server := &http.Server{Addr: cfg.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -120,5 +135,26 @@ func main() {
 	if err = server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		logger.Error("server failed", "error", err)
 		os.Exit(1)
+	}
+}
+
+func runReservationExpiry(ctx context.Context, orders postgres.OrderRepository, logger *slog.Logger) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		batchCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		count, err := orders.ExpireReservations(batchCtx, time.Now())
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			logger.Error("reservation expiration failed", "error", err)
+		}
+		if count > 0 {
+			logger.Info("unpaid reservations expired", "orders", count)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

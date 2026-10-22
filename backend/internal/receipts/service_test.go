@@ -78,17 +78,55 @@ func TestPDFContainsEmbeddedLogoAndPages(t *testing.T) {
 		t.Fatal("long document was not paginated")
 	}
 }
+
+func TestPDFLongBusinessAndProductNames(t *testing.T) {
+	s, id := testService(t, domain.OrderPendingPayment, false)
+	d, err := s.Document(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Business = Business{Name: strings.Repeat("São João ", 26), Address: strings.Repeat("Endereço São Paulo/SP ", 11), Document: strings.Repeat("Documento ", 24), Email: strings.Repeat("contato ", 30), Phone: strings.Repeat("telefone ", 26)}
+	d.Items = []Item{{Name: strings.Repeat("Descrição longa com acentuação e variações ", 80) + "FINAL-DO-PRODUTO", SKU: "EXTREMO-001", Quantity: 1, UnitCents: 1000, TotalCents: 1000}}
+	pdf, err := PDF(d)
+	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) || bytes.Count(pdf, []byte("/Type /Page\n")) < 2 {
+		t.Fatalf("long PDF pagination failed: %v", err)
+	}
+	if path := os.Getenv("RECEIPT_LONG_PREVIEW_PATH"); path != "" {
+		if err = os.WriteFile(path, pdf, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 func TestBusinessSettingsAndDisabledDelivery(t *testing.T) {
 	s, id := testService(t, domain.OrderPaid, false)
 	if s.Business.Save(context.Background(), Business{}) == nil {
 		t.Fatal("empty business name accepted")
 	}
-	if err := s.Business.Save(context.Background(), Business{Name: "Loja de João", Document: "Documento informado pela loja"}); err != nil {
+	address := "Praça da Sé, 25 - Sala 2 - Sé - São Paulo/SP - CEP 01001-000"
+	if err := s.Business.Save(context.Background(), Business{Name: "Loja de João", Document: "Documento informado pela loja", Address: address}); err != nil {
 		t.Fatal(err)
 	}
 	doc, _ := s.Document(context.Background(), id)
 	if doc.Business.Name != "Loja de João" {
 		t.Fatal("branding not updated")
+	}
+	order, err := s.Orders.FindByID(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order.Address = "Retirada na loja. Endereço cadastral: " + address
+	if _, err = s.Orders.Save(context.Background(), order); err != nil {
+		t.Fatal(err)
+	}
+	doc, err = s.Document(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Business.Address != address || doc.Customer.Address != order.Address || strings.Count(Text(doc), address) != 2 {
+		t.Fatal("receipt lost the store or customer address, city, UF or CEP")
+	}
+	if pdf, err := PDF(doc); err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Fatalf("PDF with postal addresses: %v", err)
 	}
 	d := NewDelivery(nil)
 	d.EmailEnabled = false

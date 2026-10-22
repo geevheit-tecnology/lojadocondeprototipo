@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"lojado-conde/backend/internal/domain"
+	"lojado-conde/backend/internal/infrastructure/sqltx"
 	"os"
 	"strings"
 	"sync"
@@ -39,7 +40,11 @@ func NewBusinessStore(db *sql.DB) *BusinessStore {
 	if name == "" {
 		name = "Loja do Conde"
 	}
-	return &BusinessStore{DB: db, value: Business{Name: name, Document: os.Getenv("RECEIPT_STORE_DOCUMENT"), Address: os.Getenv("RECEIPT_STORE_ADDRESS"), Email: os.Getenv("RECEIPT_STORE_EMAIL"), Phone: os.Getenv("RECEIPT_STORE_PHONE")}}
+	address := os.Getenv("RECEIPT_STORE_ADDRESS")
+	if address == "" {
+		address = "São Paulo/SP"
+	}
+	return &BusinessStore{DB: db, value: Business{Name: name, Document: os.Getenv("RECEIPT_STORE_DOCUMENT"), Address: address, Email: os.Getenv("RECEIPT_STORE_EMAIL"), Phone: os.Getenv("RECEIPT_STORE_PHONE")}}
 }
 func (s *BusinessStore) Load(ctx context.Context) (Business, error) {
 	if s.DB == nil {
@@ -84,8 +89,15 @@ func (s *BusinessStore) Save(ctx context.Context, b Business) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO store_settings(key,value) VALUES('receipt_business',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, string(data))
-	return err
+	tx, err := sqltx.Begin(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `INSERT INTO store_settings(key,value) VALUES('receipt_business',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, string(data)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 type Customer struct {
@@ -220,7 +232,15 @@ func PDF(d Document) ([]byte, error) {
 		p.Line(16, 275, 194, 275)
 		p.SetFont("Noto", "", 8)
 		p.SetTextColor(110, 120, 130)
-		p.CellFormat(150, 5, "Documento não fiscal · "+clean(d.Business.Name), "", 0, "L", false, 0, "")
+		footer := p.SplitText("Documento não fiscal · "+clean(d.Business.Name), 145)
+		footerText := "Documento não fiscal"
+		if len(footer) > 0 {
+			footerText = footer[0]
+			if len(footer) > 1 {
+				footerText += "…"
+			}
+		}
+		p.CellFormat(150, 5, footerText, "", 0, "L", false, 0, "")
 		p.CellFormat(28, 5, fmt.Sprintf("%d / {nb}", p.PageNo()), "", 0, "R", false, 0, "")
 	})
 	header := func() {
@@ -271,36 +291,38 @@ func PDF(d Document) ([]byte, error) {
 	}
 	tableHeader()
 	for _, i := range d.Items {
-		name := clean(i.Name)
-		lines := p.SplitText(name, 86)
-		height := float64(len(lines))*5 + 9
-		if height < 17 {
-			height = 17
+		lines := p.SplitText(clean(i.Name)+"\nSKU: "+clean(i.SKU), 86)
+		if len(lines) == 0 {
+			lines = []string{""}
 		}
-		if height > 170 {
-			height = 170
-			name = string([]rune(name)[:min(len([]rune(name)), 200)]) + "…"
+		firstPart := true
+		for len(lines) > 0 {
+			if p.GetY()+17 > 258 {
+				header()
+				tableHeader()
+			}
+			// Size each fragment using the space after the actual repeated header.
+			capacity := max(1, int((258-p.GetY()-9)/5))
+			count := min(capacity, len(lines))
+			name := strings.Join(lines[:count], "\n")
+			lines = lines[count:]
+			height := max(17, float64(count)*5+9)
+			y := p.GetY()
+			p.SetXY(16, y+3)
+			p.MultiCell(90, 5, name, "", "L", false)
+			p.SetTextColor(17, 40, 56)
+			p.SetFont("Noto", "", 9)
+			p.SetXY(108, y+4)
+			if firstPart {
+				p.CellFormat(16, 6, fmt.Sprint(i.Quantity), "", 0, "C", false, 0, "")
+				p.CellFormat(34, 6, Money(i.UnitCents), "", 0, "R", false, 0, "")
+				p.CellFormat(36, 6, Money(i.TotalCents), "", 0, "R", false, 0, "")
+			}
+			p.SetDrawColor(230, 234, 238)
+			p.Line(16, y+height, 194, y+height)
+			p.SetXY(16, y+height+1)
+			firstPart = false
 		}
-		if p.GetY()+height > 258 {
-			header()
-			tableHeader()
-		}
-		y := p.GetY()
-		p.SetXY(16, y+3)
-		p.MultiCell(90, 5, name, "", "L", false)
-		p.SetFont("Noto", "", 7)
-		p.SetTextColor(124, 134, 142)
-		p.SetX(16)
-		p.CellFormat(90, 4, "SKU: "+clean(i.SKU), "", 0, "L", false, 0, "")
-		p.SetTextColor(17, 40, 56)
-		p.SetFont("Noto", "", 9)
-		p.SetXY(108, y+4)
-		p.CellFormat(16, 6, fmt.Sprint(i.Quantity), "", 0, "C", false, 0, "")
-		p.CellFormat(34, 6, Money(i.UnitCents), "", 0, "R", false, 0, "")
-		p.CellFormat(36, 6, Money(i.TotalCents), "", 0, "R", false, 0, "")
-		p.SetDrawColor(230, 234, 238)
-		p.Line(16, y+height, 194, y+height)
-		p.SetXY(16, y+height+1)
 	}
 	if p.GetY()+60 > 265 {
 		header()

@@ -31,6 +31,15 @@ func (r *OrderRepository) List(ctx context.Context) ([]domain.Order, error) {
 func (r *OrderRepository) Save(ctx context.Context, order domain.Order) (domain.Order, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if order.IdempotencyKey != "" {
+		if id, ok := r.byKey[order.IdempotencyKey]; ok && id != order.ID {
+			existing := r.orders[id]
+			if !existing.SameCheckoutRequest(order) {
+				return domain.Order{}, domain.ErrIdempotencyConflict
+			}
+			return existing, nil
+		}
+	}
 	r.orders[order.ID] = order
 	if order.IdempotencyKey != "" {
 		r.byKey[order.IdempotencyKey] = order.ID

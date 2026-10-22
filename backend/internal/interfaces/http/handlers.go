@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -129,6 +130,10 @@ func (h apiHandler) createOrder(w http.ResponseWriter, r *http.Request) {
 	input.IdempotencyKey = r.Header.Get("Idempotency-Key")
 	order, err := h.app.Orders.Create(r.Context(), input)
 	if err != nil {
+		if errors.Is(err, domain.ErrIdempotencyConflict) {
+			writeError(w, http.StatusConflict, "CHECKOUT_CONFLICT", "Esta tentativa já foi usada com outros dados. Confira seus pedidos antes de iniciar uma nova compra.")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "ORDER_CREATE_FAILED", "Nao foi possivel criar o pedido")
 		return
 	}

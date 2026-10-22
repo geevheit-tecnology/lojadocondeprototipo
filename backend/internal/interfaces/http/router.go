@@ -14,6 +14,7 @@ import (
 )
 
 type RouterConfig struct {
+	MediaUpload        func(context.Context, string, []byte) (string, error)
 	MediaDir           string
 	DatabaseConfigured bool
 	Receipts           *ReceiptHandler
@@ -31,9 +32,9 @@ func NewRouter(app application.Services, logger *slog.Logger, cfg RouterConfig) 
 	api := apiHandler{app: app, logger: logger}
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/v1/admin/system", requireRole(app.Auth, func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, response{Success: true, Data: map[string]any{"database": cfg.DatabaseConfigured, "media": cfg.MediaDir != "", "payments": cfg.MercadoPago != nil, "environment": cfg.AppEnv}})
+		writeJSON(w, 200, response{Success: true, Data: map[string]any{"database": cfg.DatabaseConfigured, "media": cfg.MediaDir != "" || cfg.MediaUpload != nil, "payments": cfg.MercadoPago != nil, "environment": cfg.AppEnv}})
 	}, domain.RoleAdmin, domain.RoleSuperAdmin))
-	registerMedia(mux, app.Auth, cfg.MediaDir)
+	registerMedia(mux, app.Auth, cfg.MediaDir, cfg.MediaUpload)
 	if cfg.Receipts != nil {
 		cfg.Receipts.Register(mux)
 	}
@@ -50,7 +51,7 @@ func NewRouter(app application.Services, logger *slog.Logger, cfg RouterConfig) 
 		}
 		writeJSON(w, 200, response{Success: true})
 	})
-	mux.HandleFunc("POST /api/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /api/v1/auth/login", rateLimitWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Email    string
 			Password string
@@ -70,7 +71,7 @@ func NewRouter(app application.Services, logger *slog.Logger, cfg RouterConfig) 
 			return
 		}
 		writeJSON(w, 200, response{Success: true, Data: map[string]string{"access_token": token}})
-	})
+	}), 10))
 	mux.HandleFunc("GET /api/v1/orders/{id}", api.getOrder)
 	mux.Handle("GET /api/v1/admin/orders", requireRole(app.Auth, api.listOrders, domain.RoleAdmin, domain.RoleSuperAdmin))
 	mux.Handle("PATCH /api/v1/admin/orders/{id}", requireRole(app.Auth, api.updateOrder, domain.RoleAdmin, domain.RoleSuperAdmin))

@@ -1,6 +1,7 @@
 "use client";
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import { AddressLookup } from "../ui/AddressLookup";
 type Business = {
   name: string;
   document: string;
@@ -20,7 +21,7 @@ export function ReceiptBusinessSettings({ token }: { token: string }) {
   }, [token]);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!business) return;
+    if (!business || busy) return;
     setBusy(true);
     setError("");
     setMessage("");
@@ -68,16 +69,28 @@ export function ReceiptBusinessSettings({ token }: { token: string }) {
                   maxLength={240}
                   type={"type" in field ? field.type : "text"}
                   required={"required" in field && field.required}
+                  disabled={busy}
                   value={business[field.key]}
-                  onChange={(e) =>
-                    setBusiness({ ...business, [field.key]: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setBusiness({ ...business, [field.key]: e.target.value });
+                    setMessage("");
+                  }}
                 />
               </label>
             ))}
           </div>
+          <AddressLookup
+            origin
+            disabled={busy}
+            onApply={(address) => {
+              setBusiness((current) =>
+                current ? { ...current, address } : current,
+              );
+              setMessage("");
+            }}
+          />
           <button className="button primary" disabled={busy}>
-            Salvar dados do recibo
+            {busy ? "Salvando…" : "Salvar dados do recibo"}
           </button>
         </form>
       )}

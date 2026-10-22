@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"lojado-conde/backend/internal/infrastructure/sqltx"
 	"strings"
 
 	"lojado-conde/backend/internal/domain"
@@ -74,7 +75,7 @@ func (r ProductRepository) Save(ctx context.Context, product domain.Product) (do
 	if err := product.Validate(); err != nil {
 		return domain.Product{}, err
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := sqltx.Begin(ctx, r.db)
 	if err != nil {
 		return domain.Product{}, err
 	}
@@ -151,15 +152,23 @@ func (r ProductRepository) Save(ctx context.Context, product domain.Product) (do
 }
 
 func (r ProductRepository) UpdateStatus(ctx context.Context, id string, status domain.ProductStatus) (domain.Product, error) {
-	_, err := r.db.ExecContext(ctx, `UPDATE products SET status = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL`, id, status)
+	tx, err := sqltx.Begin(ctx, r.db)
 	if err != nil {
+		return domain.Product{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `UPDATE products SET status = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL`, id, status)
+	if err != nil {
+		return domain.Product{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return domain.Product{}, err
 	}
 	return r.FindByID(ctx, id)
 }
 
 func (r ProductRepository) AdjustStock(ctx context.Context, productID, variantID string, quantity, expected int) (domain.Product, error) {
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := sqltx.Begin(ctx, r.db)
 	if err != nil {
 		return domain.Product{}, err
 	}

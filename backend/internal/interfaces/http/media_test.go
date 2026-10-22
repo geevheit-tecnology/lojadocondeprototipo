@@ -2,7 +2,9 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -85,5 +87,57 @@ func TestProductMediaUpload(t *testing.T) {
 	restarted.ServeHTTP(get, httptest.NewRequest("GET", payload.Data.URL, nil))
 	if get.Code != 200 {
 		t.Fatal("photo lost after restart")
+	}
+}
+
+func TestRemoteMediaUpload(t *testing.T) {
+	auth := application.NewAuthService("test-jwt-secret-with-enough-length")
+	token, err := auth.Issue(domain.AuthUser{ID: "owner", Email: "owner@example.com", Role: domain.RoleAdmin}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, failed := range []bool{false, true} {
+		mux := http.NewServeMux()
+		calls := 0
+		registerMedia(mux, auth, "", func(ctx context.Context, name string, data []byte) (string, error) {
+			calls++
+			if !mediaName.MatchString(name) {
+				t.Error("invalid remote filename")
+			}
+			if _, format, e := image.Decode(bytes.NewReader(data)); e != nil || format != "jpeg" {
+				t.Error("remote file was not reencoded")
+			}
+			if failed {
+				return "", errors.New("private-provider-details")
+			}
+			return "https://project.supabase.co/storage/v1/object/public/products/" + name, nil
+		})
+		var photo, body bytes.Buffer
+		if err := png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 3, 3))); err != nil {
+			t.Fatal(err)
+		}
+		writer := multipart.NewWriter(&body)
+		part, err := writer.CreateFormFile("file", "photo.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = part.Write(photo.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		if err = writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/api/v1/admin/media", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		want := 201
+		if failed {
+			want = 502
+		}
+		if rec.Code != want || calls != 1 || bytes.Contains(rec.Body.Bytes(), []byte("private-provider-details")) {
+			t.Fatalf("remote response: %d %s", rec.Code, rec.Body.String())
+		}
 	}
 }

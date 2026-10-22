@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"image"
@@ -21,9 +22,13 @@ import (
 var mediaName = regexp.MustCompile(`^[a-f0-9]{32}\.jpg$`)
 
 // Local media must live on a persistent volume when used outside development.
-func registerMedia(mux *http.ServeMux, auth application.AuthService, dir string) {
+func registerMedia(mux *http.ServeMux, auth application.AuthService, dir string, uploaders ...func(context.Context, string, []byte) (string, error)) {
+	var upload func(context.Context, string, []byte) (string, error)
+	if len(uploaders) > 0 {
+		upload = uploaders[0]
+	}
 	mux.Handle("POST /api/v1/admin/media", requireRole(auth, func(w http.ResponseWriter, r *http.Request) {
-		if dir == "" {
+		if dir == "" && upload == nil {
 			writeError(w, 503, "MEDIA_DISABLED", "O armazenamento de fotos ainda não foi configurado.")
 			return
 		}
@@ -56,6 +61,20 @@ func registerMedia(mux *http.ServeMux, auth application.AuthService, dir string)
 			return
 		}
 		name := hex.EncodeToString(id[:]) + ".jpg"
+		if upload != nil {
+			var encoded bytes.Buffer
+			if err = jpeg.Encode(&encoded, img, &jpeg.Options{Quality: 85}); err != nil {
+				writeError(w, 500, "UPLOAD_FAILED", "Não foi possível salvar a foto.")
+				return
+			}
+			url, uploadErr := upload(r.Context(), name, encoded.Bytes())
+			if uploadErr != nil {
+				writeError(w, 502, "UPLOAD_FAILED", "Não foi possível salvar a foto. Tente novamente.")
+				return
+			}
+			writeJSON(w, 201, response{Success: true, Data: map[string]string{"url": url}})
+			return
+		}
 		if err = os.MkdirAll(dir, 0750); err == nil {
 			var out *os.File
 			out, err = os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0640)

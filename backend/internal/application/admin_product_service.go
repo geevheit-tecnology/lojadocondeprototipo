@@ -79,7 +79,7 @@ func (s AdminProductService) Save(ctx context.Context, input SaveProductInput) (
 			}
 			seenSKUs[key] = true
 			seen[v.ID] = true
-			if v.PriceCents != nil && *v.PriceCents <= 0 {
+			if v.PriceCents != nil && (*v.PriceCents <= 0 || *v.PriceCents > 9999999999) {
 				return domain.Product{}, errors.New("invalid variant price")
 			}
 		}

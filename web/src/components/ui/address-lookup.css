@@ -1,0 +1,47 @@
+.address-lookup {
+  margin: 12px 0 20px;
+  padding: 14px;
+  border: 1px solid #dfe4e9;
+  border-radius: 8px;
+  background: #f8fafb;
+}
+.address-lookup summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+.address-lookup fieldset {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.address-lookup legend {
+  font-size: 13px;
+  font-weight: 600;
+}
+.address-lookup p {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.address-lookup [role="alert"] {
+  color: #a22323;
+}
+.postal-search {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.postal-search label {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 150px;
+  min-width: 0;
+  font-size: 12px;
+}
+.address-lookup .input {
+  width: 100%;
+  min-width: 0;
+}

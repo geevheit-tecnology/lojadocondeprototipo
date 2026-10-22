@@ -1,4 +1,263 @@
 import { test, expect } from "@playwright/test";
+
+const postalResult = {
+  cep: "01001-000",
+  logradouro: "Praça da Sé",
+  bairro: "Sé",
+  localidade: "São Paulo",
+  uf: "SP",
+};
+
+test("postal lookup timeout leaves manual address entry available", async ({
+  page,
+}) => {
+  await mockAPI(page);
+  await page.clock.install();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("https://viacep.com.br/ws/*/json/", async (route) => {
+    await held;
+    await route.abort().catch(() => {});
+  });
+  try {
+    await page.goto("/checkout");
+    await page
+      .getByText("Preencher endereço pelo CEP", { exact: true })
+      .click();
+    await page.getByLabel("CEP", { exact: true }).fill("01001000");
+    const requested = page.waitForRequest(
+      "https://viacep.com.br/ws/01001000/json/",
+    );
+    await page.getByRole("button", { name: "Buscar CEP", exact: true }).click();
+    await requested;
+    await page.clock.fastForward(8100);
+    await expect(
+      page.locator(".address-lookup").getByRole("alert"),
+    ).toContainText("A consulta demorou");
+    await page.getByLabel("Logradouro").fill("Rua Manual");
+    await page.getByLabel("Número ou S/N").fill("12");
+    await page.getByLabel("Cidade", { exact: true }).fill("São Paulo");
+    await page.getByLabel("Estado (UF)").selectOption("SP");
+    await page.getByRole("button", { name: "Usar este endereço" }).click();
+    await expect(page.getByLabel("Endereço no recibo (opcional)")).toHaveValue(
+      "Rua Manual, 12 - São Paulo/SP - CEP 01001-000",
+    );
+  } finally {
+    release();
+  }
+});
+
+test("checkout retries a transient failure with the same key and preserves the cart", async ({
+  page,
+}) => {
+  await mockAPI(page);
+  const keys: string[] = [];
+  await page.route("**/api/v1/orders", async (route) => {
+    keys.push(route.request().headers()["idempotency-key"]);
+    if (keys.length === 1) await route.abort("failed");
+    else await route.fallback();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+  await page.getByRole("link", { name: "Carrinho (1)" }).click();
+  await page.getByLabel("Nome completo").fill("Cliente");
+  await page.getByLabel("E-mail", { exact: true }).fill("client@example.com");
+  await page.getByLabel("Telefone", { exact: true }).fill("11999999999");
+  await page.getByRole("button", { name: "Registrar pedido" }).click();
+  await expect(page.locator("main").getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Carrinho (1)" })).toBeVisible();
+  await page.getByRole("button", { name: "Registrar pedido" }).click();
+  await expect(page.getByText("LC-123", { exact: true })).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});
+
+test("postal lookup saves city, state and CEP in the customer's receipt address", async ({
+  page,
+}) => {
+  await mockAPI(page);
+  await page.route("https://viacep.com.br/ws/*/json/", (route) =>
+    route.fulfill({ json: postalResult }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+  await page.getByRole("link", { name: "Carrinho (1)" }).click();
+  await page.getByLabel("Nome completo").fill("Cliente");
+  await page.getByLabel("E-mail", { exact: true }).fill("client@example.com");
+  await page.getByLabel("Telefone", { exact: true }).fill("11999999999");
+  await page.getByText("Preencher endereço pelo CEP", { exact: true }).click();
+  await page.getByLabel("CEP", { exact: true }).fill("01001000");
+  await expect(page.getByLabel("CEP", { exact: true })).toHaveValue(
+    "01001-000",
+  );
+  await page.getByLabel("CEP", { exact: true }).press("Enter");
+  await expect(page.getByLabel("Cidade", { exact: true })).toHaveValue(
+    "São Paulo",
+  );
+  await expect(page.getByLabel("Estado (UF)")).toHaveValue("SP");
+  await page.getByLabel("Número ou S/N").fill("25");
+  await page.getByLabel("Complemento", { exact: true }).fill("Sala 2");
+  await page.getByRole("button", { name: "Usar este endereço" }).click();
+  const address =
+    "Praça da Sé, 25 - Sala 2 - Sé - São Paulo/SP - CEP 01001-000";
+  await expect(page.getByLabel("Endereço no recibo (opcional)")).toHaveValue(
+    address,
+  );
+  const request = page.waitForRequest(
+    (r) => r.url().endsWith("/api/v1/orders") && r.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Registrar pedido" }).click();
+  expect((await request).postDataJSON().Address).toBe(
+    `Retirada na loja. Endereço cadastral: ${address}`,
+  );
+  await expect(page.getByText("LC-123", { exact: true })).toBeVisible();
+});
+
+test("owner applies CEP to commercial receipt settings without changing other fields", async ({
+  page,
+}) => {
+  await mockAPI(page);
+  await page.route("https://viacep.com.br/ws/*/json/", (route) =>
+    route.fulfill({ json: postalResult }),
+  );
+  let saved: Record<string, string> | null = null;
+  await page.route("**/api/v1/admin/receipt-settings", async (route) => {
+    if (route.request().method() === "PUT")
+      saved = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        success: true,
+        data: saved || {
+          name: "Loja do Conde",
+          document: "Documento comercial",
+          address: "Endereço anterior",
+          email: "loja@example.com",
+          phone: "11999999999",
+        },
+      },
+    });
+  });
+  await page.goto("/admin");
+  await page.getByLabel("E-mail", { exact: true }).fill("owner@example.com");
+  await page.getByLabel("Senha", { exact: true }).fill("test-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Visão geral", exact: true }),
+  ).toBeVisible();
+  await page.goto("/admin/configuracoes");
+  await expect(page.getByLabel("Endereço comercial")).toHaveValue(
+    "Endereço anterior",
+  );
+  await page.getByText("Preencher endereço pelo CEP", { exact: true }).click();
+  await expect(page.getByLabel("Cidade", { exact: true })).toHaveValue(
+    "São Paulo",
+  );
+  await expect(page.getByLabel("Estado (UF)")).toHaveValue("SP");
+  await page.getByLabel("CEP", { exact: true }).fill("01001000");
+  await page.getByRole("button", { name: "Buscar CEP", exact: true }).click();
+  await expect(page.getByLabel("Cidade", { exact: true })).toHaveValue(
+    "São Paulo",
+  );
+  // Lookup itself never replaces the persisted commercial address.
+  await expect(page.getByLabel("Endereço comercial")).toHaveValue(
+    "Endereço anterior",
+  );
+  await page.getByLabel("Número ou S/N").fill("10");
+  await page.getByRole("button", { name: "Usar este endereço" }).click();
+  await page.getByRole("button", { name: "Salvar dados do recibo" }).click();
+  await expect(
+    page.getByText("Dados da loja salvos.", { exact: false }),
+  ).toBeVisible();
+  expect(saved).toEqual({
+    name: "Loja do Conde",
+    document: "Documento comercial",
+    address: "Praça da Sé, 10 - Sé - São Paulo/SP - CEP 01001-000",
+    email: "loja@example.com",
+    phone: "11999999999",
+  });
+  await page.reload();
+  await expect(page.getByLabel("Endereço comercial")).toHaveValue(
+    "Praça da Sé, 10 - Sé - São Paulo/SP - CEP 01001-000",
+  );
+});
+
+test("invalid and unavailable CEP allow manual address entry on mobile", async ({
+  page,
+}) => {
+  await mockAPI(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("https://viacep.com.br/ws/*/json/", (route) =>
+    route.fulfill({ json: { erro: true } }),
+  );
+  await page.goto("/checkout");
+  await page.getByText("Preencher endereço pelo CEP", { exact: true }).click();
+  await page.getByLabel("CEP", { exact: true }).fill("123");
+  await expect(
+    page.getByRole("button", { name: "Buscar CEP", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("CEP", { exact: true }).fill("99999999");
+  await page.getByRole("button", { name: "Buscar CEP", exact: true }).click();
+  await expect(
+    page.locator(".address-lookup").getByRole("alert"),
+  ).toContainText("CEP não encontrado");
+  await page.route("https://viacep.com.br/ws/*/json/", (route) =>
+    route.abort("failed"),
+  );
+  await page.getByRole("button", { name: "Buscar CEP", exact: true }).click();
+  await expect(
+    page.locator(".address-lookup").getByRole("alert"),
+  ).toContainText("Consulta indisponível");
+  await page.getByLabel("CEP", { exact: true }).fill("");
+  await page.getByLabel("Logradouro").fill("Rua Manual");
+  await page.getByLabel("Número ou S/N").fill("S/N");
+  await page.getByLabel("Cidade", { exact: true }).fill("Salvador");
+  await page.getByLabel("Estado (UF)").selectOption("BA");
+  await page.getByRole("button", { name: "Usar este endereço" }).click();
+  await expect(page.getByLabel("Endereço no recibo (opcional)")).toHaveValue(
+    "Rua Manual, S/N - Salvador/BA",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+});
+
+test("editing a CEP while a lookup is pending ignores stale results", async ({
+  page,
+}) => {
+  await mockAPI(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("https://viacep.com.br/ws/01001000/json/", async (route) => {
+    await gate;
+    await route.fulfill({ json: postalResult }).catch(() => {});
+  });
+  await page.goto("/checkout");
+  await page.getByText("Preencher endereço pelo CEP", { exact: true }).click();
+  await page.getByLabel("CEP", { exact: true }).fill("01001000");
+  const requested = page.waitForRequest(
+    "https://viacep.com.br/ws/01001000/json/",
+  );
+  await page.getByRole("button", { name: "Buscar CEP", exact: true }).click();
+  await requested;
+  await page.getByLabel("CEP", { exact: true }).fill("40000000");
+  await page.getByLabel("Cidade", { exact: true }).fill("Salvador");
+  await page.getByLabel("Estado (UF)").selectOption("BA");
+  release();
+  await expect(page.getByLabel("Cidade", { exact: true })).toHaveValue(
+    "Salvador",
+  );
+  await expect(page.getByLabel("Estado (UF)")).toHaveValue("BA");
+  await expect(
+    page.getByRole("button", { name: "Buscar CEP", exact: true }),
+  ).toBeEnabled();
+});
 const product = {
   ID: "product-1",
   Name: "Camisa Conde",

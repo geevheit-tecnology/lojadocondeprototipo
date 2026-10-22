@@ -45,6 +45,8 @@ func recoverer(next http.Handler) http.Handler {
 func errorEnvelope(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -76,9 +78,12 @@ type rateBucket struct {
 }
 
 func rateLimit(next http.Handler) http.Handler {
+	return rateLimitWithLimit(next, 120)
+}
+
+func rateLimitWithLimit(next http.Handler, maxRequests int) http.Handler {
 	var mu sync.Mutex
 	buckets := map[string]rateBucket{}
-	const maxRequests = 120
 	const window = time.Minute
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +105,7 @@ func rateLimit(next http.Handler) http.Handler {
 		buckets[ip] = bucket
 		mu.Unlock()
 		if bucket.count > maxRequests {
+			w.Header().Set("Retry-After", "60")
 			writeError(w, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas requisicoes. Tente novamente em instantes.")
 			return
 		}
@@ -129,7 +135,7 @@ func requireRole(auth application.AuthService, handler http.HandlerFunc, roles .
 			writeError(w, http.StatusForbidden, "FORBIDDEN", "Acesso nao autorizado")
 			return
 		}
-		ctx := context.WithValue(r.Context(), userContextKey{}, user)
+		ctx := context.WithValue(domain.WithAuditActor(r.Context(), user.ID), userContextKey{}, user)
 		handler(w, r.WithContext(ctx))
 	})
 }

@@ -1,5 +1,9 @@
 # Aceite local — 16/10/2026
 
+> Complemento de CEP em 21/10/2026: origem São Paulo/SP, ViaCEP nos endereços dos recibos e checkout, edição manual e tratamento de falhas. TypeScript/build e testes Go dos pacotes afetados aprovados; 21 cenários de navegador validados (20 na suíte completa e cenário mobile aprovado em reexecução após correção de seletor do teste). Ver `docs/RECEIPTS.md`.
+
+> Atualização em 21/10/2026: ver `docs/LANCAMENTO.md` para o estado vigente. PostgreSQL 17 local validado com migrations 001–005, RLS e testes de repositórios; expiração de reservas implementada; upload Supabase preparado e testado com HTTP simulado. Go/race, vet, TypeScript, build Next e 17 testes de navegador aprovados. Flutter congelado, fora do CI e do aceite de lançamento. O restante deste documento registra o histórico de 16/10.
+
 Implementado:
 - Web Next.js com catálogo via API, carrinho persistente no dispositivo, checkout convidado real e acompanhamento protegido por token.
 - Admin com login do dono, produtos/primeira variação/estoque/imagem por URL, pedidos reais, transições e painel de uso do atendimento.

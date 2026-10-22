@@ -1,5 +1,16 @@
 # Deploy — situação em 16/10/2026
 
+> Atualização local em 21/10/2026: a fonte vigente é `docs/LANCAMENTO.md`. Flutter está congelado e fora do lançamento/CI. PostgreSQL 17 temporário validou as migrations 001–005 e os testes de estoque, pagamentos e RLS. Nenhum deploy foi executado nesta etapa. As seções abaixo de 16/10 são históricas quando divergirem destas atualizações.
+
+## Complemento para a próxima publicação — 21/10/2026
+
+- Executar `go run ./cmd/migrate` antes de publicar a API atualizada. A migration 005 cria `reservation_expires_at`: novas reservas vencem em 24 horas; pedidos existentes recebem 24 horas a partir da aplicação da migration. O startup/readiness exige a nova coluna.
+- Com PostgreSQL configurado, o processo Go cancela até 100 pedidos vencidos por rodada, na inicialização e a cada minuto. Pagamentos aprovados e pedidos em revisão ficam protegidos. A liberação de estoque é transacional e repetível sem duplicar devoluções; pagamento posterior ao cancelamento exige revisão do dono. Confirmar o prazo de 24 horas com o dono antes da operação.
+- Para fotos no Supabase, criar um bucket **público somente para imagens do catálogo**. Configurar no backend `SUPABASE_URL` (HTTPS, sem caminho), `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_STORAGE_BUCKET` em conjunto. Não criar policies públicas de escrita; upload passa por `/api/v1/admin/media` com autenticação do dono. A chave privada nunca entra em variáveis `NEXT_PUBLIC_*` ou no navegador. [Referência de acesso ao Storage](https://supabase.com/docs/guides/storage/security/access-control).
+- O adaptador envia JPEG reencodificado com nome aleatório, sem sobrescrever objetos. Quando Supabase está configurado, ele tem prioridade sobre `MEDIA_DIR`; falha remota retorna erro sem gravar silenciosamente no disco local. Sem configuração Supabase, o upload local existente continua disponível com `MEDIA_DIR` persistente.
+- Testes de Storage usaram servidor HTTP simulado; criar foto, exibi-la na loja e verificar persistência no projeto Supabase real continuam pendentes.
+- Validações locais: Go/race com PostgreSQL 17, vet, TypeScript, build Next e 17 testes de navegador aprovados. Os testes de navegador continuam usando API simulada; não substituem compra publicada.
+
 Código preparado e validado localmente. Não foi realizado novo deploy nesta etapa. Os registros de publicação anteriores não comprovam a versão atualmente hospedada.
 
 ## Arquitetura

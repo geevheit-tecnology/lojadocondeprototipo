@@ -5,6 +5,7 @@ import { ReceiptActions } from "../../components/receipts/ReceiptActions";
 import { StoreLayout } from "../../components/layout/StoreLayout";
 import { useCart } from "../../context/CartContext";
 import { api, OrderReceipt, productImageURL } from "../../lib/api";
+import { AddressLookup } from "../../components/ui/AddressLookup";
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -16,6 +17,7 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [paymentURL, setPaymentURL] = useState("");
+  const [receiptAddress, setReceiptAddress] = useState("");
   const key = useRef("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,7 +34,9 @@ export default function CheckoutPage() {
           CustomerName: data.get("name"),
           CustomerEmail: data.get("email"),
           CustomerPhone: data.get("phone"),
-          Address: "Retirada na loja",
+          Address: receiptAddress.trim()
+            ? `Retirada na loja. Endereço cadastral: ${receiptAddress.trim()}`
+            : "Retirada na loja",
           Items: items.map((i) => ({
             ProductID: i.product.id,
             VariantID:
@@ -237,6 +241,22 @@ export default function CheckoutPage() {
                 Retirada na loja. A entrega será disponibilizada após a
                 configuração da área de atendimento.
               </p>
+              <label>
+                Endereço no recibo (opcional)
+                <input
+                  className="input"
+                  maxLength={240}
+                  value={receiptAddress}
+                  onChange={(e) => setReceiptAddress(e.target.value)}
+                  disabled={busy}
+                  placeholder="Endereço cadastral do cliente"
+                />
+              </label>
+              <p>
+                Inclua se desejar que conste no documento. O pedido continua com
+                retirada na loja.
+              </p>
+              <AddressLookup disabled={busy} onApply={setReceiptAddress} />
             </section>
           </div>
           <aside className="panel summary-card">

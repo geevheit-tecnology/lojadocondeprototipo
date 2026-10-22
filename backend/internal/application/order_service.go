@@ -38,7 +38,7 @@ func NewOrderService(orders domain.OrderRepository, products domain.ProductRepos
 }
 
 func (s OrderService) Create(ctx context.Context, input CreateOrderInput) (domain.Order, error) {
-	if strings.TrimSpace(input.IdempotencyKey) == "" {
+	if strings.TrimSpace(input.IdempotencyKey) == "" || len(input.IdempotencyKey) > 200 {
 		return domain.Order{}, errors.New("idempotency key is required")
 	}
 	if strings.TrimSpace(input.CustomerName) == "" || len([]rune(input.CustomerName)) > 120 || len(input.CustomerEmail) > 254 || len(input.CustomerPhone) > 30 || len([]rune(input.Address)) > 400 {
@@ -47,11 +47,21 @@ func (s OrderService) Create(ctx context.Context, input CreateOrderInput) (domai
 	if _, err := mail.ParseAddress(input.CustomerEmail); err != nil {
 		return domain.Order{}, errors.New("valid customer email is required")
 	}
-	if existing, ok, err := s.orders.FindByIdempotencyKey(ctx, input.IdempotencyKey); err != nil || ok {
-		return existing, err
-	}
 	if len(input.Items) == 0 || len(input.Items) > 100 {
 		return domain.Order{}, errors.New("order requires at least one item")
+	}
+	request := domain.Order{CustomerName: input.CustomerName, CustomerEmail: input.CustomerEmail, CustomerPhone: input.CustomerPhone, Address: input.Address}
+	for _, item := range input.Items {
+		request.Items = append(request.Items, domain.OrderItem{ProductID: item.ProductID, VariantID: item.VariantID, Quantity: item.Quantity})
+	}
+	if existing, ok, err := s.orders.FindByIdempotencyKey(ctx, input.IdempotencyKey); err != nil || ok {
+		if err != nil {
+			return domain.Order{}, err
+		}
+		if !existing.SameCheckoutRequest(request) {
+			return domain.Order{}, domain.ErrIdempotencyConflict
+		}
+		return existing, nil
 	}
 
 	order := domain.Order{

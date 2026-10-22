@@ -1,4 +1,50 @@
-# Entrega atual — 16/10/2026
+# Situação vigente — spec03, 21/10/2026
+
+Critérios e evidências: [docs/LANCAMENTO.md](docs/LANCAMENTO.md). Checkpoints anteriores abaixo são históricos quando houver divergência.
+
+## Concluído localmente
+
+- [x] Preservar alterações locais e validar baseline: Go/race e build Next aprovados; 21 testes de navegador aprovados antes das correções.
+- [x] Proteger repetição do checkout por comparação de cliente/itens, inclusive em concorrência; remover chave interna das respostas. Aceite: repetição idêntica funciona e colisão não devolve dados/token.
+- [x] Revalidar preço/publicação dentro da transação e revisão financeira no repositório. Aceite: catálogo antigo é recusado e última unidade não é vendida duas vezes.
+- [x] Criar auditoria transacional incremental 006 com ator e metadados sem dados pessoais. Aceite: rollback não deixa auditoria falsa e pool não reaproveita identidade.
+- [x] Impedir overflow monetário e limitar preço de variação ao mesmo teto de produto. Aceite: valores extremos rejeitados nos testes.
+- [x] Limitar login a 10 tentativas/minuto por endereço da conexão e impedir cache de respostas da API.
+- [x] Atualizar Go mínimo/Docker para 1.26.10 após alertas da biblioteca padrão; scanner sem vulnerabilidades alcançáveis e npm produção sem avisos.
+- [x] Adicionar regressões de timeout de CEP, retry de checkout, acesso indevido e PDF com nomes longos.
+
+## Em validação
+
+- [ ] Concluir regressão final Go/PostgreSQL, build/vet, TypeScript/build e 23 cenários de navegador; registrar resultados em LANCAMENTO.
+- [ ] Concluir documentação de entrega, responsáveis e limites de homologação.
+
+## Pendências externas para lançamento
+
+- [ ] Dono: endereço completo, contatos/documento, horários de retirada, entrega/frete, trocas e textos de privacidade/termos.
+- [ ] Responsável técnico + dono: Supabase definitivo, migrations/permissões, Storage, backups/recuperação e monitoramento com evidências.
+- [ ] Responsável técnico: CI remoto, publicação autorizada e aceite no ambiente final; celulares físicos ainda não verificados.
+
+## Fase futura
+
+- [ ] Escolher/homologar gateway somente em etapa autorizada; não pedir credenciais agora. Mercado Pago existente preservado/desligado; AbacatePay sem compromisso.
+- [ ] Apps Flutter, WhatsApp/IA, envios automáticos, refresh/revogação central de sessão e demais evoluções da Fase 2.
+
+---
+
+# Histórico — entrega de 16/10/2026 e complementos anteriores
+
+Fonte única de verdade para o lançamento: [docs/LANCAMENTO.md](docs/LANCAMENTO.md).
+
+## Complemento local — 21/10/2026
+
+- [x] Integrar consulta gratuita ViaCEP aos dados comerciais dos recibos e ao endereço opcional do cliente no checkout, com cidade/UF, confirmação manual e tratamento de falhas.
+- [x] Registrar origem São Paulo/SP confirmada pelo dono; destino preenchido por CEP. Endereço completo e política de entrega/frete continuam pendentes.
+- [x] Preservar upload local e adicionar adaptador Supabase Storage via API Go autenticada, com configuração opcional e testes HTTP (provedor real ainda não homologado).
+- [x] Criar migration 005 e expiração transacional de reservas não pagas após 24 horas, com proteção contra concorrência e aprovação tardia.
+- [x] Validar migrations 001–005 e testes de repositórios em PostgreSQL 17 isolado, incluindo estoque, pagamentos e RLS sem policies públicas.
+- [x] Validar Go com detector de concorrência, `go vet`, TypeScript, build Next e 17 testes de navegador.
+- [x] Retirar Flutter do CI, mantendo o app congelado para a Fase 2.
+- [ ] Aplicar migrations no Supabase final e homologar Storage, Mercado Pago e compra publicada; confirmar regras comerciais com o dono.
 
 Este bloco é a situação atual; o checklist `sprit001` abaixo é histórico e contém telas/rotas da implementação anterior que não existem no Next atual. O aceite atualizado está em `docs/LOCAL_READY.md` e `docs/DEPLOY.md`.
 
