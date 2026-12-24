@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
+import { usePreferences } from "../../context/PreferencesContext";
 type InstallEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: string }>;
 };
 export function Pwa() {
+  const { t } = usePreferences();
   const [install, setInstall] = useState<InstallEvent | null>(null);
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
   const [ios, setIos] = useState(false);
@@ -55,29 +57,29 @@ export function Pwa() {
     <>
       {offline && (
         <p className="pwa-notice" role="status">
-          Sem conexão. Reconecte para finalizar compras.
+          {t("offlineTip")}
         </p>
       )}
       {install && (
         <button
-          className="button pwa-install"
+          className="button pwa-install conde-pwa-btn"
           onClick={async () => {
             await install.prompt();
             await install.userChoice;
             setInstall(null);
           }}
         >
-          Instalar loja
+          {t("installApp")}
         </button>
       )}
       {ios && (
         <p className="pwa-notice">
-          Para instalar no iPhone: Compartilhar → Adicionar à Tela de Início.
+          {t("iosInstallTip")}
         </p>
       )}
       {waiting && (
         <button
-          className="button pwa-install"
+          className="button pwa-install conde-pwa-btn"
           onClick={() => {
             navigator.serviceWorker.addEventListener(
               "controllerchange",
@@ -87,7 +89,7 @@ export function Pwa() {
             waiting.postMessage({ type: "ACTIVATE_UPDATE" });
           }}
         >
-          Atualização disponível · atualizar
+          {t("updateReady")}
         </button>
       )}
     </>

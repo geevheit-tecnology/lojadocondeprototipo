@@ -2,17 +2,52 @@
 
 import { useState } from "react";
 import { useCart } from "../../context/CartContext";
+import { useCustomerAuth } from "../../context/CustomerAuthContext";
+import { usePreferences } from "../../context/PreferencesContext";
 import { Icon } from "../ui/Icon";
 export function Header() {
   const { totalItems } = useCart();
+  const { user } = useCustomerAuth();
+  const { theme, lang, toggleTheme, setLang, t } = usePreferences();
   const [menu, setMenu] = useState(false);
   return (
     <header className="site-header">
       <div className="announcement">
-        <span>Seu estilo. Suas escolhas. Sua loja.</span>
-        <a href="/pedidos">
-          Acompanhe seu pedido <Icon name="arrow" width="13" height="13" />
-        </a>
+        <span>{t("announcement")}</span>
+        <div className="pref-controls">
+          <div className="lang-switch" role="group" aria-label="Idioma / Language">
+            <Icon name="globe" width="13" height="13" />
+            <button
+              type="button"
+              className={lang === "pt-BR" ? "active" : ""}
+              onClick={() => setLang("pt-BR")}
+              aria-pressed={lang === "pt-BR"}
+            >
+              PT-BR
+            </button>
+            <span>|</span>
+            <button
+              type="button"
+              className={lang === "en" ? "active" : ""}
+              onClick={() => setLang("en")}
+              aria-pressed={lang === "en"}
+            >
+              EN
+            </button>
+          </div>
+          <button
+            type="button"
+            className="theme-toggle-btn"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} width="13" height="13" />
+            <span>{theme === "dark" ? t("lightMode") : t("darkMode")}</span>
+          </button>
+          <a href="/pedidos">
+            {t("trackOrder")} <Icon name="arrow" width="13" height="13" />
+          </a>
+        </div>
       </div>
       <div className="topbar">
         <a href="/" className="brand" aria-label="Loja do Conde, início">
@@ -26,36 +61,45 @@ export function Header() {
             </strong>
           </span>
         </a>
-        <form className="search-box" action="/">
+        <form className="search-box" action="/catalogo">
           <input
             name="q"
-            aria-label="Buscar produtos"
-            placeholder="O que você procura hoje?"
+            aria-label={t("searchPlaceholder")}
+            placeholder={t("searchPlaceholder")}
           />
           <button type="submit" aria-label="Buscar">
             <Icon name="search" />
           </button>
         </form>
         <nav className="nav" aria-label="Navegação principal">
+          <a href="/entrar" className="header-action">
+            <Icon name="user" />
+            <span>
+              <small>{user ? t("myAccount") : t("helloVisitor")}</small>
+              <strong>
+                {user ? user.name.split(" ")[0] : t("signInRegister")}
+              </strong>
+            </span>
+          </a>
           <a href="/pedidos" className="header-action">
             <Icon name="box" />
             <span>
-              <small>Olá, boas compras</small>
-              <strong>Meus pedidos</strong>
+              <small>{t("track")}</small>
+              <strong>{t("myOrders")}</strong>
             </span>
           </a>
           <a
             href="/checkout"
             className="header-action cart-link"
-            aria-label={`Carrinho (${totalItems})`}
+            aria-label={`${t("cart")} (${totalItems})`}
           >
             <span className="cart-icon">
               <Icon name="bag" />
               <b>{totalItems}</b>
             </span>
             <span>
-              <small>Suas escolhas</small>
-              <strong>Carrinho</strong>
+              <small>{t("yourPicks")}</small>
+              <strong>{t("cart")}</strong>
             </span>
           </a>
         </nav>
@@ -68,35 +112,48 @@ export function Header() {
             className="departments-button"
           >
             <Icon name={menu ? "close" : "menu"} width="19" height="19" />{" "}
-            Departamentos
+            {t("departments")}
           </button>
-          <a href="/#catalogo">Todos os produtos</a>
-          <a href="/?q=camisa#catalogo">Moda & estilo</a>
-          <a href="/?q=perfume#catalogo">Perfumes</a>
-          <a href="/?q=acessório#catalogo">Acessórios</a>
-          <a href="/?ofertas=1#catalogo" className="offers-link">
+          <a href="/catalogo">{t("allProducts")}</a>
+          <a href="/moda">{t("fashion")}</a>
+          <a href="/perfumes">{t("perfumes")}</a>
+          <a href="/acessorios">{t("accessories")}</a>
+          <a href="/tendencias">{t("trends")}</a>
+          <a href="/ofertas" className="offers-link">
             <Icon name="tag" width="15" height="15" />
-            Ofertas
+            {t("offers")}
+          </a>
+          <a href="/provador" className="tryon-nav-link">
+            <Icon name="camera" width="14" height="14" />
+            {t("virtualTryOn")}
           </a>
           <span className="pickup-label">
-            <Icon name="pin" width="15" height="15" /> Compre online, retire na
-            loja
+            <Icon name="pin" width="15" height="15" /> {t("pickupLabel")}
           </span>
         </nav>
       </div>
       {menu && (
         <div className="departments-menu">
-          <a onClick={() => setMenu(false)} href="/#catalogo">
+          <a onClick={() => setMenu(false)} href="/catalogo">
             <Icon name="bag" /> Todo o catálogo <Icon name="chevron" />
           </a>
-          <a onClick={() => setMenu(false)} href="/?q=camisa#catalogo">
-            <Icon name="shirt" /> Roupas <Icon name="chevron" />
+          <a onClick={() => setMenu(false)} href="/moda">
+            <Icon name="shirt" /> Moda & estilo <Icon name="chevron" />
           </a>
-          <a onClick={() => setMenu(false)} href="/?q=perfume#catalogo">
+          <a onClick={() => setMenu(false)} href="/perfumes">
             <Icon name="bottle" /> Perfumes <Icon name="chevron" />
           </a>
-          <a onClick={() => setMenu(false)} href="/?ofertas=1#catalogo">
-            <Icon name="tag" /> Ofertas <Icon name="chevron" />
+          <a onClick={() => setMenu(false)} href="/acessorios">
+            <Icon name="gift" /> {t("accessories")} <Icon name="chevron" />
+          </a>
+          <a onClick={() => setMenu(false)} href="/tendencias">
+            <Icon name="sparkles" /> {t("trends")} <Icon name="chevron" />
+          </a>
+          <a onClick={() => setMenu(false)} href="/ofertas">
+            <Icon name="tag" /> {t("offers")} <Icon name="chevron" />
+          </a>
+          <a onClick={() => setMenu(false)} href="/provador">
+            <Icon name="camera" /> {t("virtualTryOn")} <Icon name="chevron" />
           </a>
         </div>
       )}

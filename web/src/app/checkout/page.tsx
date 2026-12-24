@@ -4,8 +4,14 @@ import { FormEvent, useRef, useState } from "react";
 import { ReceiptActions } from "../../components/receipts/ReceiptActions";
 import { StoreLayout } from "../../components/layout/StoreLayout";
 import { useCart } from "../../context/CartContext";
+import { useCustomerAuth } from "../../context/CustomerAuthContext";
 import { api, OrderReceipt, productImageURL } from "../../lib/api";
 import { AddressLookup } from "../../components/ui/AddressLookup";
+import {
+  SelectedShippingOption,
+  ShippingCalculator,
+} from "../../components/shipping/ShippingCalculator";
+import { Icon } from "../../components/ui/Icon";
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -13,11 +19,22 @@ const money = new Intl.NumberFormat("pt-BR", {
 export default function CheckoutPage() {
   const { items, totalPrice, updateQuantity, removeFromCart, clearCart } =
     useCart();
+  const { user } = useCustomerAuth();
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [paymentURL, setPaymentURL] = useState("");
   const [receiptAddress, setReceiptAddress] = useState("");
+  const [shippingOption, setShippingOption] = useState<SelectedShippingOption>({
+    id: "pickup",
+    label: "Retirada na Loja do Conde",
+    carrier: "Loja Física",
+    priceCents: 0,
+    estimatedDays: "Pronto em até 1 dia útil após aprovação",
+    available: true,
+  });
+  const shippingCents = shippingOption.priceCents;
+  const grandTotal = totalPrice + shippingCents / 100;
   const key = useRef("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,9 +51,12 @@ export default function CheckoutPage() {
           CustomerName: data.get("name"),
           CustomerEmail: data.get("email"),
           CustomerPhone: data.get("phone"),
-          Address: receiptAddress.trim()
-            ? `Retirada na loja. Endereço cadastral: ${receiptAddress.trim()}`
-            : "Retirada na loja",
+          Address:
+            shippingOption.id === "pickup"
+              ? receiptAddress.trim()
+                ? `Retirada na loja. Endereço cadastral: ${receiptAddress.trim()}`
+                : "Retirada na loja"
+              : `${shippingOption.label} (${money.format(shippingCents / 100)}). Destino: ${receiptAddress.trim() || "a confirmar"}`,
           Items: items.map((i) => ({
             ProductID: i.product.id,
             VariantID:
@@ -126,7 +146,7 @@ export default function CheckoutPage() {
               <h2>Carrinho</h2>
               {!items.length && <p>Carrinho vazio.</p>}
               {!items.length && (
-                <a className="button" href="/#catalogo">
+                <a className="button" href="/catalogo">
                   Escolher produtos
                 </a>
               )}
@@ -201,6 +221,29 @@ export default function CheckoutPage() {
               })}
             </section>
             <section className="panel checkout-step">
+              {!user ? (
+                <div className="checkout-auth-prompt">
+                  <div>
+                    <strong>
+                      <Icon name="user" width="16" height="16" /> Identifique-se para comprar
+                    </strong>
+                    <p>
+                      Faça seu cadastro rápido com <strong>Google</strong> ou{" "}
+                      <strong>E-mail</strong> para acompanhar seu pedido.
+                    </p>
+                  </div>
+                  <a href="/entrar?next=/checkout" className="button hero-button">
+                    Entrar / Cadastrar
+                  </a>
+                </div>
+              ) : (
+                <div className="checkout-auth-ok">
+                  <Icon name="check" width="16" height="16" />
+                  <span>
+                    Conectado como <strong>{user.name}</strong> ({user.email})
+                  </span>
+                </div>
+              )}
               <h2>Seus dados</h2>
               <div className="form-grid">
                 <label>
@@ -209,6 +252,7 @@ export default function CheckoutPage() {
                     className="input"
                     name="name"
                     autoComplete="name"
+                    defaultValue={user?.name || ""}
                     required
                     maxLength={120}
                   />
@@ -220,6 +264,7 @@ export default function CheckoutPage() {
                     name="email"
                     type="email"
                     autoComplete="email"
+                    defaultValue={user?.email || ""}
                     required
                     maxLength={180}
                   />
@@ -231,40 +276,52 @@ export default function CheckoutPage() {
                     name="phone"
                     type="tel"
                     autoComplete="tel"
+                    defaultValue={user?.phone || ""}
                     required
                     maxLength={20}
                   />
                 </label>
               </div>
-              <h2>Entrega</h2>
-              <p>
-                Retirada na loja. A entrega será disponibilizada após a
-                configuração da área de atendimento.
-              </p>
+              <h2>Entrega ou retirada</h2>
+              <ShippingCalculator
+                subtotalCents={Math.round(totalPrice * 100)}
+                quantity={items.reduce((sum, i) => sum + i.quantity, 0)}
+                selectedId={shippingOption.id}
+                onSelect={(opt, addressLine) => {
+                  setShippingOption(opt);
+                  if (addressLine) setReceiptAddress(addressLine);
+                }}
+              />
               <label>
-                Endereço no recibo (opcional)
+                Endereço para entrega / recibo (opcional na retirada)
                 <input
                   className="input"
                   maxLength={240}
                   value={receiptAddress}
                   onChange={(e) => setReceiptAddress(e.target.value)}
                   disabled={busy}
-                  placeholder="Endereço cadastral do cliente"
+                  placeholder="Endereço completo do cliente"
                 />
               </label>
-              <p>
-                Inclua se desejar que conste no documento. O pedido continua com
-                retirada na loja.
-              </p>
               <AddressLookup disabled={busy} onApply={setReceiptAddress} />
             </section>
           </div>
           <aside className="panel summary-card">
             <h2>Resumo</h2>
             <p>Produtos: {money.format(totalPrice)}</p>
-            <p>Retirada: sem custo</p>
-            <strong>{money.format(totalPrice)}</strong>
-            <p>Preços e estoque serão validados ao registrar o pedido.</p>
+            <p>
+              {shippingOption.id === "pickup"
+                ? "Retirada na loja: Grátis"
+                : `${shippingOption.label}: ${shippingCents === 0 ? "Grátis" : money.format(shippingCents / 100)}`}
+            </p>
+            <strong>{money.format(grandTotal)}</strong>
+            <p>
+              Consulte nossa{" "}
+              <a href="/politica-de-frete" className="shipping-policy-link">
+                Política de Frete
+              </a>
+              . Preços e estoque serão validados ao registrar o pedido.
+            </p>
             <button
               className="button primary"
               type="submit"

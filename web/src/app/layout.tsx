@@ -4,8 +4,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Providers } from "../context/Providers";
 import "./globals.css";
+import "./marketplace.css";
 
-export const viewport: Viewport = { themeColor: "#112838" };
+export const viewport: Viewport = { themeColor: "#0c0c10" };
 export const metadata: Metadata = {
   title: "Loja do Conde",
   description: "E-commerce de roupas, perfumes e acessorios.",

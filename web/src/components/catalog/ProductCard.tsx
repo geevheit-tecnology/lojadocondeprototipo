@@ -4,6 +4,12 @@ import "./product-details.css";
 import { useState } from "react";
 import { Icon } from "../ui/Icon";
 import { productImageURL } from "../../lib/api";
+import { usePreferences } from "../../context/PreferencesContext";
+import { localizeProductText } from "../../lib/product-i18n";
+import {
+  evaluateTryOnEligibility,
+  inferMarketplaceInstallments,
+} from "../../lib/tryon-policy";
 import { Product } from "../../types";
 
 type ProductCardProps = {
@@ -22,6 +28,8 @@ const money = new Intl.NumberFormat("pt-BR", {
 });
 
 export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
+  const { lang, t } = usePreferences();
+  const localized = localizeProductText(product, lang);
   const [variantID, setVariantID] = useState(product.variants?.[0]?.ID || "");
   const variant = product.variants?.find((v) => v.ID === variantID);
   const stock = variant?.Stock ?? product.stock;
@@ -34,6 +42,7 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
 
   const [added, setAdded] = useState(false);
   const [showCart, setShowCart] = useState(false);
+  const tryOn = evaluateTryOnEligibility(product);
   const productHref = `/produto/${encodeURIComponent(product.slug)}${variantID ? `?variacao=${encodeURIComponent(variantID)}` : ""}`;
   return (
     <article className="product-card">
@@ -42,8 +51,8 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
         href={productHref}
         aria-label={`Ver produto: ${product.name}`}
       >
-        {product.badge && (
-          <span className="product-badge">{product.badge}</span>
+        {localized.badge && (
+          <span className="product-badge">{localized.badge}</span>
         )}
         {discount > 0 && <span className="discount-badge">-{discount}%</span>}
         <img
@@ -61,17 +70,17 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
         <div className="product-meta">
           <span className="brand-label">{product.brand}</span>
           <span className="availability">
-            <span /> {stock > 0 ? "Disponível" : "Esgotado"}
+            <span /> {stock > 0 ? t("available") : t("soldOut")}
           </span>
         </div>
         <h3 className="product-title">
-          <a href={productHref}>{product.name}</a>
+          <a href={productHref}>{localized.name}</a>
         </h3>
-        <p className="product-desc">{product.description}</p>
-        {product.description && (
+        <p className="product-desc">{localized.description}</p>
+        {localized.description && (
           <details>
-            <summary>Ver descrição completa</summary>
-            <p className="product-description-full">{product.description}</p>
+            <summary>{t("fullDesc")}</summary>
+            <p className="product-description-full">{localized.description}</p>
           </details>
         )}
         <div className="swatches">
@@ -79,14 +88,34 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
             <span key={color}>{color}</span>
           ))}
         </div>
-        <div className="price-row">
-          <span>
+        <div className="ml-price-block">
+          {product.promotionalPrice && (
+            <small className="ml-old-price">
+              {money.format(product.price)}
+            </small>
+          )}
+          <div className="ml-price-line">
             <strong className="price">{money.format(price)}</strong>
-            {product.promotionalPrice && (
-              <small className="old-price">{money.format(product.price)}</small>
+            {discount > 0 && (
+              <span className="ml-off-text">{discount}% OFF</span>
             )}
+          </div>
+          <span className="ml-installments">
+            {inferMarketplaceInstallments(price)}
+          </span>
+          <span className="ml-shipping-badge">
+            <Icon name="zap" width="13" height="13" /> {t("freePickupBadge")}
           </span>
         </div>
+        {product.rating > 0 && (
+          <div className="ml-rating-row" aria-label={`Avaliação ${product.rating}`}>
+            <Icon name="star" width="13" height="13" />
+            <span>
+              {product.rating.toFixed(1)}
+              {product.sold > 0 ? ` · ${product.sold} vendidos` : ""}
+            </span>
+          </div>
+        )}
         {product.variants && product.variants.length > 0 && (
           <select
             aria-label={`Variação de ${product.name}`}
@@ -114,15 +143,27 @@ export function ProductCard({ product, onQuickAdd }: ProductCardProps) {
           }}
         >
           <Icon name={added ? "check" : "bag"} width="17" height="17" />
-          {stock > 0 ? (added ? "Adicionado" : "Adicionar") : "Esgotado"}
+          {stock > 0 ? (added ? t("addedBtn") : t("addBtn")) : t("soldOut")}
         </button>
+        {tryOn.allowed ? (
+          <a
+            className="tryon-card-btn"
+            href={`/provador?produto=${encodeURIComponent(product.slug)}`}
+          >
+            <Icon name="camera" width="14" height="14" /> {t("tryOnCardBtn")}
+          </a>
+        ) : tryOn.code === "INTIMATE_APPAREL_BLOCKED" ? (
+          <span className="tryon-card-blocked">
+            <Icon name="lock" width="12" height="12" /> {t("tryOnBlockedCard")}
+          </span>
+        ) : null}
         {showCart && (
           <a
             className="product-cart-shortcut"
             href="/checkout"
             aria-label={`Ver carrinho após adicionar ${product.name}`}
           >
-            <Icon name="check" width="14" height="14" /> Ver carrinho{" "}
+            <Icon name="check" width="14" height="14" /> {t("viewCart")}{" "}
             <Icon name="arrow" width="14" height="14" />
           </a>
         )}

@@ -6,6 +6,14 @@ import { api, ApiProduct, mapProduct, productImageURL } from "../../lib/api";
 import { useCart } from "../../context/CartContext";
 import { StoreLayout } from "../layout/StoreLayout";
 import { Icon } from "../ui/Icon";
+import {
+  evaluateTryOnEligibility,
+  inferMarketplaceInstallments,
+} from "../../lib/tryon-policy";
+import { ShippingCalculator } from "../shipping/ShippingCalculator";
+import { ProductReviews } from "./ProductReviews";
+import { usePreferences } from "../../context/PreferencesContext";
+import { localizeProductText } from "../../lib/product-i18n";
 
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -13,6 +21,7 @@ const money = new Intl.NumberFormat("pt-BR", {
 });
 
 export function ProductDetails({ slug }: { slug: string }) {
+  const { lang } = usePreferences();
   const [data, setData] = useState<ApiProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -62,6 +71,13 @@ export function ProductDetails({ slug }: { slug: string }) {
   }, [slug, attempt]);
 
   const product = data ? mapProduct(data) : null;
+  const localized = data
+    ? localizeProductText(
+        { slug: data.Slug, name: data.Name, description: data.Description },
+        lang,
+      )
+    : null;
+  const tryOn = evaluateTryOnEligibility(product);
   const variant = data?.Variants?.find((v) => v.ID === variantID);
   const stock = variant?.Stock ?? 0;
   const inCart = items
@@ -204,7 +220,7 @@ export function ProductDetails({ slug }: { slug: string }) {
                 <span className="brand-label">
                   {data.Brand || "Loja do Conde"}
                 </span>
-                <h1>{data.Name}</h1>
+                <h1>{localized?.name || data.Name}</h1>
                 <p className="product-detail-code">
                   Referência: {variant?.SKU || data.SKU}
                 </p>
@@ -220,6 +236,9 @@ export function ProductDetails({ slug }: { slug: string }) {
                     </div>
                   )}
                   <strong>{money.format(price / 100)}</strong>
+                  <div className="ml-installments">
+                    {inferMarketplaceInstallments(price / 100)}
+                  </div>
                 </div>
                 <div className="product-detail-option">
                   <label htmlFor="product-variant">Escolha a variação</label>
@@ -324,38 +343,78 @@ export function ProductDetails({ slug }: { slug: string }) {
                     Produto adicionado. <a href="/checkout">Ver carrinho</a>
                   </p>
                 )}
+                {tryOn.allowed ? (
+                  <a
+                    className="detail-tryon-btn"
+                    href={`/provador?produto=${encodeURIComponent(data.Slug)}`}
+                  >
+                    <Icon name="camera" width="18" height="18" />
+                    Provar em mim com IA (Provador Virtual)
+                  </a>
+                ) : tryOn.code === "INTIMATE_APPAREL_BLOCKED" ? (
+                  <div className="detail-tryon-blocked" role="note">
+                    <Icon name="lock" width="16" height="16" />
+                    <span>
+                      <strong>Provador Virtual indisponível:</strong>{" "}
+                      {tryOn.reason}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="ml-trust-box">
+                  <strong>
+                    <Icon name="shield" width="16" height="16" /> Compra protegida
+                  </strong>
+                  <span>
+                    Receba o produto conforme anunciado e acompanhe cada etapa
+                    pelo site.
+                  </span>
+                </div>
                 <div className="product-pickup-note">
                   <Icon name="pin" />
                   <div>
-                    <strong>Retirada na loja</strong>
-                    <p>Sem custo de frete. Acompanhe seu pedido pelo site.</p>
+                    <strong>Retirada na loja ou envio pelos Correios</strong>
+                    <p>
+                      Calcule o frete abaixo ou consulte nossa{" "}
+                      <a href="/politica-de-frete" className="shipping-policy-link">
+                        Política de Frete
+                      </a>
+                      .
+                    </p>
                   </div>
                 </div>
+                <ShippingCalculator
+                  subtotalCents={price * Math.max(1, quantity)}
+                  quantity={Math.max(1, quantity)}
+                />
               </div>
             </section>
             <section className="panel product-detail-description">
-              <h2>Descrição do produto</h2>
+              <h2>{lang === "en" ? "Product description" : "Descrição do produto"}</h2>
               <p className="product-description-full">
-                {data.Description ||
-                  "Este produto ainda não possui uma descrição detalhada."}
+                {localized?.description ||
+                  data.Description ||
+                  (lang === "en"
+                    ? "This product does not have a detailed description yet."
+                    : "Este produto ainda não possui uma descrição detalhada.")}
               </p>
               <dl>
                 <div>
-                  <dt>Marca</dt>
+                  <dt>{lang === "en" ? "Brand" : "Marca"}</dt>
                   <dd>{data.Brand || "Loja do Conde"}</dd>
                 </div>
                 <div>
-                  <dt>Referência</dt>
+                  <dt>{lang === "en" ? "Reference" : "Referência"}</dt>
                   <dd>{variant?.SKU || data.SKU}</dd>
                 </div>
                 {label && (
                   <div>
-                    <dt>Variação selecionada</dt>
+                    <dt>{lang === "en" ? "Selected variant" : "Variação selecionada"}</dt>
                     <dd>{label}</dd>
                   </div>
                 )}
               </dl>
             </section>
+            <ProductReviews productSlug={data.Slug} />
           </>
         )
       )}

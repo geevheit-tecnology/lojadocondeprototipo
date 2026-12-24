@@ -10,9 +10,13 @@ const areas = [
   { href: "/admin/produtos", label: "Produtos", icon: "bag" },
   { href: "/admin/estoque", label: "Estoque", icon: "box" },
   { href: "/admin/pedidos", label: "Pedidos", icon: "tag" },
+  { href: "/admin/propagandas", label: "Propagandas & QR", icon: "camera" },
+  { href: "/admin/fretes", label: "Fretes", icon: "truck" },
+  { href: "/admin/reclamacoes", label: "Reclamações", icon: "refresh" },
   { href: "/admin/clientes", label: "Clientes", icon: "user" },
   { href: "/admin/relatorios", label: "Relatórios", icon: "up" },
   { href: "/admin/atendimento", label: "Atendimento", icon: "heart" },
+  { href: "/admin/operacoes", label: "Manutenção", icon: "lock" },
   { href: "/admin/configuracoes", label: "Configurações", icon: "shield" },
 ] as const;
 export function AdminShell({ children }: { children: ReactNode }) {

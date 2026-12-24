@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, ApiProduct, mapProduct } from "../lib/api";
+import { initialProducts } from "../data/mockProducts";
 import { Product } from "../types";
 import { ProductGrid } from "../components/catalog/ProductGrid";
 import { StoreLayout } from "../components/layout/StoreLayout";
+import { usePreferences } from "../context/PreferencesContext";
 import { Icon } from "../components/ui/Icon";
 const slides = [
   {
@@ -16,10 +18,10 @@ const slides = [
       </>
     ),
     text: "Moda, perfumes e acessórios para elevar o seu dia. Encontre o que tem a sua essência.",
-    image: "/images/editorial-fashion.jpg",
-    link: "#catalogo",
-    button: "Explore a coleção",
-    label: "Descubra seu estilo",
+    image: "/images/3d-hero-fashion.jpg",
+    link: "/moda",
+    button: "Explorar moda 3D",
+    label: "Vitrine Virtual 3D",
   },
   {
     eyebrow: "UMA ASSINATURA SÓ SUA",
@@ -31,10 +33,10 @@ const slides = [
       </>
     ),
     text: "Descubra fragrâncias que acompanham seus momentos e traduzem sua personalidade.",
-    image: "/images/editorial-perfume.jpg",
-    link: "/?q=perfume#catalogo",
+    image: "/images/3d-hero-perfume.jpg",
+    link: "/perfumes",
     button: "Descobrir perfumes",
-    label: "Sua essência, sua escolha",
+    label: "Sua essência em 3D",
   },
   {
     eyebrow: "NOS DETALHES, A DIFERENÇA",
@@ -46,13 +48,15 @@ const slides = [
       </>
     ),
     text: "Complete sua rotina com peças que fazem sentido para você. Explore a seleção da loja.",
-    image: "/images/editorial-accessories.jpg",
-    link: "#catalogo",
-    button: "Encontrar meu favorito",
-    label: "Detalhes que encantam",
+    image: "/images/3d-hero-accessories.jpg",
+    link: "/acessorios",
+    button: "Ver acessórios",
+    label: "Detalhes em destaque",
   },
 ];
 export default function HomePage() {
+  const { lang, t } = usePreferences();
+  const isEn = lang === "en";
   const [products, setProducts] = useState<Product[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -61,16 +65,23 @@ export default function HomePage() {
     setLoading(true);
     setError("");
     api<ApiProduct[]>("/products?page_size=100")
-      .then((p) => setProducts((p || []).map(mapProduct)))
-      .catch(() =>
-        setError(
-          "Não foi possível carregar o catálogo. Tente novamente em instantes.",
-        ),
-      )
+      .then((p) => {
+        const mapped = (p || []).map(mapProduct);
+        setProducts(mapped.length > 0 ? mapped : initialProducts);
+      })
+      .catch(() => {
+        setProducts(initialProducts);
+      })
       .finally(() => setLoading(false));
   };
   useEffect(() => {
     load();
+  }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSlide((currentSlide) => (currentSlide + 1) % slides.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
   }, []);
   const current = slides[slide];
   return (
@@ -136,6 +147,53 @@ export default function HomePage() {
           <Icon name="chevron" />
         </button>
       </section>
+      <section className="ml-shortcuts" aria-label="Atalhos rápidos">
+        <a href="/provador" className="ml-shortcut-card featured">
+          <span className="ml-shortcut-icon">
+            <Icon name="camera" width="20" height="20" />
+          </span>
+          <span>
+            <strong>{t("shortcutTryOnTitle")}</strong>
+            <small>{t("shortcutTryOnSub")}</small>
+          </span>
+        </a>
+        <a href="/ofertas" className="ml-shortcut-card">
+          <span className="ml-shortcut-icon">
+            <Icon name="zap" width="20" height="20" />
+          </span>
+          <span>
+            <strong>{t("shortcutOffersTitle")}</strong>
+            <small>{t("shortcutOffersSub")}</small>
+          </span>
+        </a>
+        <a href="/moda" className="ml-shortcut-card">
+          <span className="ml-shortcut-icon">
+            <Icon name="shirt" width="20" height="20" />
+          </span>
+          <span>
+            <strong>{t("shortcutFashionTitle")}</strong>
+            <small>{t("shortcutFashionSub")}</small>
+          </span>
+        </a>
+        <a href="/perfumes" className="ml-shortcut-card">
+          <span className="ml-shortcut-icon">
+            <Icon name="bottle" width="20" height="20" />
+          </span>
+          <span>
+            <strong>{t("shortcutPerfumesTitle")}</strong>
+            <small>{t("shortcutPerfumesSub")}</small>
+          </span>
+        </a>
+        <a href="/pedidos" className="ml-shortcut-card">
+          <span className="ml-shortcut-icon">
+            <Icon name="truck" width="20" height="20" />
+          </span>
+          <span>
+            <strong>{t("shortcutPickupTitle")}</strong>
+            <small>{t("shortcutPickupSub")}</small>
+          </span>
+        </a>
+      </section>
       <section className="benefits" aria-label="Vantagens da loja">
         {[
           {
@@ -168,35 +226,65 @@ export default function HomePage() {
           </div>
         ))}
       </section>
+      <section className="ml-3d-tryon-banner" aria-label="Provador Virtual 3D com IA">
+        <div className="ml-3d-tryon-inner">
+          <div className="ml-3d-tryon-copy">
+            <span className="ml-3d-badge">
+              <Icon name="sparkles" width="13" height="13" /> {t("tryonBannerBadge")}
+            </span>
+            <h2>
+              {t("tryonBannerTitleA")} <em>{t("tryonBannerTitleEm")}</em>{" "}
+              {t("tryonBannerTitleB")}
+            </h2>
+            <p>{t("tryonBannerDesc")}</p>
+            <div className="ml-3d-cta-row">
+              <a className="button hero-button" href="/provador">
+                {t("tryonBannerBtn")}
+                <Icon name="camera" width="18" height="18" />
+              </a>
+              <span className="ml-3d-safe-note">
+                <Icon name="shield" width="15" height="15" /> {t("tryonBannerSafe")}
+              </span>
+            </div>
+          </div>
+          <div className="ml-3d-tryon-visual">
+            <img
+              src="/images/3d-virtual-tryon.jpg"
+              alt="Provador virtual 3D com inteligência artificial em preto e dourado"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
       <section className="discover">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">UM UNIVERSO DE POSSIBILIDADES</p>
-            <h2>O que combina com você?</h2>
+            <p className="eyebrow">{t("discoverEyebrow")}</p>
+            <h2>{t("discoverTitle")}</h2>
           </div>
-          <a href="#catalogo" className="text-link">
-            Explorar a loja <Icon name="arrow" width="17" height="17" />
+          <a href="/catalogo" className="text-link">
+            {t("discoverAll")} <Icon name="arrow" width="17" height="17" />
           </a>
         </div>
         <div className="discovery-grid">
           {[
             {
-              name: "Seu estilo, do seu jeito",
-              category: "MODA & ESTILO",
-              image: "/images/editorial-wardrobe.jpg",
-              href: "/?q=camisa#catalogo",
+              name: isEn ? "Your style, your way" : "Seu estilo, do seu jeito",
+              category: isEn ? "FASHION & STYLE" : "MODA & ESTILO",
+              image: "/images/3d-hero-fashion.jpg",
+              href: "/moda",
             },
             {
-              name: "Sua essência em cada detalhe",
-              category: "PERFUMARIA",
-              image: "/images/editorial-perfume.jpg",
-              href: "/?q=perfume#catalogo",
+              name: isEn ? "Signature in every detail" : "Sua essência em cada detalhe",
+              category: isEn ? "FRAGRANCES" : "PERFUMARIA",
+              image: "/images/3d-hero-perfume.jpg",
+              href: "/perfumes",
             },
             {
-              name: "O toque que faz a diferença",
-              category: "ACESSÓRIOS",
-              image: "/images/editorial-accessories.jpg",
-              href: "/?q=acessório#catalogo",
+              name: isEn ? "The finishing touch" : "O toque que faz a diferença",
+              category: isEn ? "ACCESSORIES" : "ACESSÓRIOS",
+              image: "/images/3d-hero-accessories.jpg",
+              href: "/acessorios",
             },
           ].map((item) => (
             <a className="discovery-card" href={item.href} key={item.category}>
@@ -205,7 +293,7 @@ export default function HomePage() {
                 <small>{item.category}</small>
                 <h3>{item.name}</h3>
                 <span>
-                  Descobrir <Icon name="arrow" width="17" height="17" />
+                  {t("discoverLink")} <Icon name="arrow" width="17" height="17" />
                 </span>
               </div>
             </a>
@@ -244,16 +332,13 @@ export default function HomePage() {
         <div>
           <p className="eyebrow">LOJA DO CONDE</p>
           <h2>
-            Boas escolhas.
+            {t("editorialTitleA")}
             <br />
-            <em>Todos os dias.</em>
+            <em>{t("editorialTitleEm")}</em>
           </h2>
-          <p>
-            Encontre seu estilo, descubra uma nova fragrância
-            <br />e dê um novo significado aos detalhes.
-          </p>
-          <a className="text-link" href="#catalogo">
-            Encontre seu próximo favorito{" "}
+          <p>{t("editorialDesc")}</p>
+          <a className="text-link" href="/catalogo">
+            {t("editorialBtn")}{" "}
             <Icon name="arrow" width="19" height="19" />
           </a>
         </div>

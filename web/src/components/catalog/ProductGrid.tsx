@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useCart } from "../../context/CartContext";
+import { usePreferences } from "../../context/PreferencesContext";
 import { Product } from "../../types";
 import { ProductCard } from "./ProductCard";
 import { Icon } from "../ui/Icon";
 export function ProductGrid({ products }: { products: Product[] }) {
   const { addToCart } = useCart();
+  const { t } = usePreferences();
   const [query, setQuery] = useState("");
   const [offersOnly, setOffersOnly] = useState(false);
   const [sort, setSort] = useState("name");
@@ -33,11 +35,12 @@ export function ProductGrid({ products }: { products: Product[] }) {
     <section className="catalog-section">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">SELEÇÃO DO CONDE</p>
-          <h2>Encontre seu próximo favorito</h2>
+          <p className="eyebrow">{t("catalogEyebrow")}</p>
+          <h2>{t("catalogTitle")}</h2>
         </div>
         <span className="result-count">
-          {filtered.length} {filtered.length === 1 ? "produto" : "produtos"}
+          {filtered.length}{" "}
+          {filtered.length === 1 ? t("productSingular") : t("productPlural")}
         </span>
       </div>
       <div className="catalog-toolbar">
@@ -46,22 +49,22 @@ export function ProductGrid({ products }: { products: Product[] }) {
             className={!offersOnly ? "active" : ""}
             onClick={() => setOffersOnly(false)}
           >
-            Tudo para você
+            {t("tabAll")}
           </button>
           <button
             className={offersOnly ? "active" : ""}
             onClick={() => setOffersOnly(true)}
           >
             <Icon name="tag" width="15" height="15" />
-            Ofertas
+            {t("offers")}
           </button>
         </div>
         <div className="catalog-controls">
           <label className="catalog-search">
             <Icon name="search" width="17" height="17" />
             <input
-              aria-label="Filtrar produtos"
-              placeholder="Encontre na seleção"
+              aria-label={t("filterPlaceholder")}
+              placeholder={t("filterPlaceholder")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -76,9 +79,9 @@ export function ProductGrid({ products }: { products: Product[] }) {
             value={sort}
             onChange={(e) => setSort(e.target.value)}
           >
-            <option value="name">Ordenar: nome</option>
-            <option value="price-asc">Menor preço</option>
-            <option value="price-desc">Maior preço</option>
+            <option value="name">{t("sortName")}</option>
+            <option value="price-asc">{t("sortPriceAsc")}</option>
+            <option value="price-desc">{t("sortPriceDesc")}</option>
           </select>
         </div>
       </div>
